@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:su35_ecommerce_app/data/app_data.dart';
+import 'package:su35_ecommerce_app/widgets/product_image.dart';
 import 'package:su35_ecommerce_app/views/detail_page.dart';
 
 class FavoritePage extends StatefulWidget {
@@ -62,7 +63,7 @@ class _FavoritePageState extends State<FavoritePage> {
             ),
             child: Row(
               children: [
-                Image.asset('${product['image']}', width: 80, height: 80, fit: BoxFit.contain),
+                ProductImage('${product['image']}', width: 80, height: 80),
                 SizedBox(width: 10),
                 Expanded(
                   child: Column(

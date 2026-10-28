@@ -1,4 +1,6 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <!-- Needed to talk to Supabase and load images from the internet -->
+    <uses-permission android:name="android.permission.INTERNET"/>
     <application
         android:label="su35_ecommerce_app"
         android:name="${applicationName}"

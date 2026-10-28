@@ -41,6 +41,20 @@ class _ProductPageState extends State<ProductPage> {
     return result;
   }
 
+  // Pull down to get the latest products from the database.
+  Future<void> refreshProducts() async {
+    try {
+      await loadShopData();
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Cannot refresh. Please check your internet.')),
+      );
+    }
+    if (!mounted) return;
+    setState(() {});
+  }
+
   @override
   Widget build(BuildContext context) {
     final list = getFilteredProducts();
@@ -133,7 +147,9 @@ class _ProductPageState extends State<ProductPage> {
                       ],
                     ),
                   )
-                : GridView.builder(
+                : RefreshIndicator(
+                  onRefresh: refreshProducts,
+                  child: GridView.builder(
                     padding: EdgeInsets.symmetric(horizontal: 10),
                     gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
                       crossAxisCount: 2, // 2 cards in one row
@@ -149,6 +165,7 @@ class _ProductPageState extends State<ProductPage> {
                       );
                     },
                   ),
+                ),
           ),
         ],
       ),

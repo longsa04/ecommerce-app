@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:su35_ecommerce_app/data/app_data.dart';
+import 'package:su35_ecommerce_app/widgets/product_image.dart';
 import 'package:su35_ecommerce_app/views/detail_page.dart';
 
 // One product card. We use it on the Home page AND the Product page,
@@ -47,10 +48,7 @@ class ProductCard extends StatelessWidget {
                   width: double.infinity,
                   color: Colors.white,
                   padding: EdgeInsets.all(8),
-                  child: Image.asset(
-                    '${product['image']}',
-                    fit: BoxFit.contain,
-                  ),
+                  child: ProductImage('${product['image']}'),
                 ),
                 Positioned(
                   right: 8,

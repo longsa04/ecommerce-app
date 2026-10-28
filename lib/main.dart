@@ -1,8 +1,16 @@
 import 'package:flutter/material.dart';
+import 'package:su35_ecommerce_app/core/supabase_config.dart';
 import 'package:su35_ecommerce_app/views/login_page.dart';
 import 'package:su35_ecommerce_app/views/main_page.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
 
-void main() {
+// main is async because we must connect to Supabase before the app starts.
+Future<void> main() async {
+  WidgetsFlutterBinding.ensureInitialized();
+  await Supabase.initialize(
+    url: supabaseUrl,
+    publishableKey: supabasePublishableKey,
+  );
   runApp(const MyApp());
 }
 

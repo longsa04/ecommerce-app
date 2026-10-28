@@ -12,6 +12,37 @@ class HomePage extends StatefulWidget {
 }
 
 class _HomePageState extends State<HomePage> {
+  bool isLoading = false;
+  String errorMessage = '';
+
+  @override
+  void initState() {
+    super.initState();
+    // Download data only the first time (not every time we switch tabs).
+    if (products.isEmpty) {
+      loadData();
+    }
+  }
+
+  // Get categories and products from the database.
+  // showSpinner is false for pull-to-refresh, which has its own spinner.
+  Future<void> loadData({bool showSpinner = true}) async {
+    setState(() {
+      isLoading = showSpinner;
+      errorMessage = '';
+    });
+    try {
+      await loadShopData();
+    } catch (e) {
+      errorMessage = 'Cannot load products. Please check your internet.';
+    }
+    // the user may have left the page while we were waiting
+    if (!mounted) return;
+    setState(() {
+      isLoading = false;
+    });
+  }
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
@@ -32,7 +63,35 @@ class _HomePageState extends State<HomePage> {
           ),
         ],
       ),
-      body: ListView(
+      body: buildBody(),
+    );
+  }
+
+  // Loading -> spinner. Error -> message + Retry. Otherwise -> the shop.
+  Widget buildBody() {
+    if (isLoading) {
+      return Center(child: CircularProgressIndicator());
+    }
+
+    if (errorMessage.isNotEmpty) {
+      return Center(
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            Icon(Icons.wifi_off, size: 60, color: Colors.grey),
+            SizedBox(height: 10),
+            Text(errorMessage, style: TextStyle(color: Colors.grey)),
+            SizedBox(height: 10),
+            ElevatedButton(onPressed: loadData, child: Text('Retry')),
+          ],
+        ),
+      );
+    }
+
+    // Pull down to refresh: get the latest data from the database.
+    return RefreshIndicator(
+      onRefresh: () => loadData(showSpinner: false),
+      child: ListView(
         children: [
           buildBanner(),
           buildTitle('Categories'),

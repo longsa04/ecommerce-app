@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:su35_ecommerce_app/data/app_data.dart';
+import 'package:su35_ecommerce_app/widgets/product_image.dart';
 
 // StatefulWidget because quantity and the heart can change.
 class DetailPage extends StatefulWidget {
@@ -43,11 +44,7 @@ class _DetailPageState extends State<DetailPage> {
           Container(
             color: Colors.white,
             padding: EdgeInsets.all(20),
-            child: Image.asset(
-              '${product['image']}',
-              height: 260,
-              fit: BoxFit.contain,
-            ),
+            child: ProductImage('${product['image']}', height: 260),
           ),
 
           Padding(
