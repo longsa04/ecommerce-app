@@ -1,0 +1,1017 @@
+# 2YN Specter - Admin Dashboard, Database and Payment
+
+Project Plan and Business Analysis Document
+
+| Item | Value |
+|---|---|
+| Project | 2YN Specter - Mobile E-commerce App with Admin Dashboard |
+| Course | Mobile Application - Final Project (Year 4, Semester 1) |
+| Document version | 1.0 |
+| Date | 28 October 2026 |
+| Time available | 3 working days |
+| Status | Planning |
+
+---
+
+## Table of Contents
+
+1. Executive Summary
+2. Where the Project Is Today (Current State)
+3. Beginner Concepts You Need First
+4. Goals and Objectives
+5. Scope (In Scope / Out of Scope)
+6. Stakeholders and User Roles
+7. Technology Decisions and Why
+8. Payment Decision: Stripe vs Bakong
+9. System Architecture
+10. Data Model (Database Design)
+11. Security Rules
+12. Functional Requirements
+13. Non-Functional Requirements
+14. User Stories and Acceptance Criteria
+15. Business Process Workflows
+16. Admin Dashboard Screen Specification
+17. Changes to the Customer App
+18. Folder and File Structure
+19. 3-Day Implementation Plan
+20. Testing Plan
+21. Demo Script for the Lecturer
+22. Risks and Mitigations
+23. What You Need to Prepare Before We Start
+24. Glossary
+
+---
+
+## 1. Executive Summary
+
+2YN Specter is a Flutter mobile shopping app that sells gaming laptops, laptops, monitors, keyboards, mice, headsets and accessories. Today every product, category, cart and order lives only inside the app's memory (in `lib/data/app_data.dart`). If the app restarts, all orders are lost, and the only way to add a product is to edit code and rebuild the app.
+
+This project adds three things:
+
+1. **A real database (PostgreSQL, hosted by Supabase)** so products, categories and orders are stored permanently and shared between every phone.
+2. **An Admin Dashboard** (built with Flutter, runs in a web browser) so a shop owner can add, edit and hide products and categories, upload product pictures, and manage customer orders without touching code.
+3. **One online payment method (Stripe, in Test Mode)** so a customer can pay by card at checkout, and the order is automatically marked as Paid.
+
+The key idea for the demo: **the admin changes something on the laptop, and the phone app shows the change.** That proves the two sides are connected through one database.
+
+---
+
+## 2. Where the Project Is Today (Current State)
+
+### 2.1 What already works
+
+| Screen | File | What it does |
+|---|---|---|
+| Login | `lib/views/login_page.dart` | Checks a hard-coded email/password (`chris@gmail.com` / `123`) |
+| Main (bottom tabs) | `lib/views/main_page.dart` | Holds Home, Products, Favorite, Profile tabs |
+| Home | `lib/views/home_page.dart` | Shows categories, popular and new products |
+| Products | `lib/views/product_page.dart` | Lists products, filter by category |
+| Product Detail | `lib/views/detail_page.dart` | Image, specs, description, add to cart |
+| Favorite | `lib/views/favorite_page.dart` | Saved products |
+| Cart | `lib/views/cart_page.dart` | Items, quantity, total |
+| Checkout | `lib/views/checkout_page.dart` | Name, phone, address, payment choice (Cash on Delivery or Card) |
+| Order Success | `lib/views/order_success_page.dart` | Confirmation |
+| My Orders | `lib/views/my_orders_page.dart` | Order history |
+| Profile | `lib/views/profile_page.dart` | User info, logout |
+
+### 2.2 How the data works today
+
+All data is in one file: `lib/data/app_data.dart`.
+
+- `listCategory` - 7 categories, each with a name and a Flutter icon.
+- `products` - 34 products, each a map with `id, name, brand, category, image, price, specs, description, isPopular, isNew`.
+- `cartItems`, `favoriteItems`, `orders` - empty lists that fill up while the app runs.
+- Helper functions: `addToCart`, `cartTotal`, `getPopularProducts`, `getNewProducts`, and so on.
+- Product images are stored inside the app in `assets/images/...`.
+
+### 2.3 The gap
+
+| Problem today | Why it matters | Solved by |
+|---|---|---|
+| Products are hard-coded | Shop owner cannot add or change products | Database + Admin Dashboard |
+| Orders disappear on restart | Shop never sees orders | Database |
+| Login is fake (one user) | Cannot tell customers apart, no admin role | Supabase Auth |
+| "Credit / Debit Card" does nothing | No real payment | Stripe |
+| Images are bundled in the app | New products cannot have new images | Supabase Storage |
+
+Good news: the comment at the top of `app_data.dart` already says "Later, if we use an API, only this file needs to change." The app was designed in a way that makes this upgrade easier.
+
+---
+
+## 3. Beginner Concepts You Need First
+
+Read this section once before we start. Each idea will appear again in the plan.
+
+### 3.1 Frontend, Backend, Database
+
+- **Frontend** - what the user sees and touches. Here: the Flutter phone app and the Flutter admin website.
+- **Backend** - code that runs on a server, not on the phone. It does work the phone must not be trusted with, for example talking to Stripe with a secret key.
+- **Database** - where data is saved permanently, in tables (like Excel sheets with strict rules).
+
+### 3.2 Why the phone cannot just "be" the database
+
+Each phone has its own memory. If the admin adds a product on their laptop, your phone has no way to know unless both talk to the **same** database on the internet.
+
+```
+ Phone app  ----\
+                 >----  Database on the internet  (one source of truth)
+ Admin web  ----/
+```
+
+### 3.3 What is an API
+
+An API is a set of addresses (URLs) that an app calls to read or write data. Example: "give me all products" or "create this order". Normally you must write an API server yourself. **Supabase generates the API automatically from your tables**, which is the main reason it fits a 3-day timeline.
+
+### 3.4 What is Supabase
+
+Supabase is an online service that gives you, in one free project:
+
+| Supabase part | What it is | What we use it for |
+|---|---|---|
+| Database | A real PostgreSQL database | Products, categories, orders |
+| Auto API | Ready-made API for every table | The Flutter app reads/writes data |
+| Auth | Sign up, log in, sessions | Customers and admin accounts |
+| Storage | File storage (like Google Drive) | Product images |
+| Edge Functions | Small backend functions | Talk to Stripe secretly |
+| Table Editor | Excel-like web view | You can see and fix data by hand |
+
+So you get PostgreSQL (what you asked for) without having to build or host your own server.
+
+### 3.5 What is Row Level Security (RLS)
+
+RLS is a set of rules inside the database that decides **who can do what to which rows**. Example rules:
+- Anyone can read products.
+- Only an admin can create, edit or delete products.
+- A customer can only see their own orders.
+
+Because the phone app talks directly to the database, these rules are what keep the shop safe.
+
+### 3.6 Public key vs Secret key
+
+- **Public key (anon key, Stripe publishable key)** - safe to put inside the app. It can only do what the RLS rules allow.
+- **Secret key (Supabase service role key, Stripe secret key)** - full power. **Never** put it inside the Flutter app, because anyone can extract it from the APK. It only lives in the backend (Edge Functions).
+
+### 3.7 What is a payment gateway
+
+A company (Stripe, Bakong, ABA PayWay, etc.) that takes the customer's money safely and tells your system "this order is paid". Your app never sees the card number. **Test Mode** means fake money with fake test cards, which is exactly what a school demo needs.
+
+---
+
+## 4. Goals and Objectives
+
+| ID | Objective | Measure of success |
+|---|---|---|
+| O1 | Move all shop data into a PostgreSQL database | App shows products loaded from Supabase, not from `app_data.dart` |
+| O2 | Give the shop owner an Admin Dashboard | Admin can add a product with an image, and it appears in the phone app |
+| O3 | Save and manage real orders | An order placed on the phone appears in the dashboard, admin updates its status, customer sees the new status |
+| O4 | Accept one online payment method | A Stripe test card payment marks the order as Paid automatically |
+| O5 | Deliver a clear, confident demo | A 7-minute demo following Section 21 without errors |
+
+---
+
+## 5. Scope
+
+### 5.1 In Scope (we will build this)
+
+**Database and backend**
+- Supabase project with tables: `profiles`, `categories`, `products`, `orders`, `order_items`.
+- Security rules (RLS) for customers and admins.
+- Storage bucket for product images.
+- Seed data: move the 7 existing categories and 34 existing products into the database.
+- Two small Edge Functions for Stripe (create payment, verify payment).
+
+**Admin Dashboard (Flutter Web)**
+- Admin login (only accounts with role `admin` can enter).
+- Overview page: total products, total orders, total revenue, pending orders.
+- Categories: list, add, edit, hide/show, delete.
+- Products: list, search, filter by category, add, edit, upload image, set price, stock, Popular, New, hide/show, delete.
+- Orders: list, filter by status, view details, change order status.
+
+**Customer App (existing Flutter app)**
+- Real sign up and log in.
+- Load categories and products from the database.
+- Save orders to the database at checkout.
+- Pay by card with Stripe (Test Mode). Keep Cash on Delivery as the second option.
+- My Orders reads from the database and shows the status set by the admin.
+
+### 5.2 Out of Scope (not in 3 days, mention as "future work" in the demo)
+
+- Bakong KHQR live integration (waiting for API approval - see Section 8).
+- Real money (Stripe Live Mode).
+- Refunds from the dashboard.
+- Push notifications.
+- Discount codes, reviews and ratings.
+- Saving cart and favorites in the database (they stay on the phone for now).
+- Multiple admin permission levels.
+- Sales charts and reports beyond the simple overview numbers.
+
+Writing an Out of Scope list is normal in Business Analysis. It shows the lecturer you made deliberate decisions, not that you forgot things.
+
+---
+
+## 6. Stakeholders and User Roles
+
+### 6.1 Stakeholders
+
+| Stakeholder | Interest |
+|---|---|
+| Customer | Browse, buy and track orders easily on the phone |
+| Shop Admin (owner/staff) | Manage catalogue and orders without a developer |
+| Developer (you) | Deliver a working system in 3 days |
+| Lecturer (evaluator) | Sees a complete, well-reasoned, working system |
+| Payment provider (Stripe) | Handles card data securely |
+
+### 6.2 User Roles in the system
+
+| Role | Where they work | Can do |
+|---|---|---|
+| Guest | Phone app | Nothing until logged in (current app behaviour) |
+| Customer | Phone app | Browse, favorite, cart, checkout, pay, view own orders |
+| Admin | Admin web dashboard | Everything a customer can read, plus manage categories, products, orders |
+
+The role is stored in the `profiles` table (`role` column = `customer` or `admin`). Every new sign up becomes `customer`. You make yourself `admin` by changing that one cell in the Supabase Table Editor.
+
+---
+
+## 7. Technology Decisions and Why
+
+### 7.1 Options considered for database and backend
+
+| Option | What you build | Effort in 3 days | PostgreSQL | Verdict |
+|---|---|---|---|---|
+| A. Supabase | Only tables + rules; API, auth, storage are ready | Low | Yes | **Chosen** |
+| B. Own server (Node.js/Express or Laravel) + PostgreSQL | Whole API, login system, file upload, hosting | Very high | Yes | Too much for 3 days as a beginner |
+| C. Firebase | Collections + rules | Low | No (NoSQL) | Good, but you asked for PostgreSQL and SQL is better for orders and reports |
+| D. Keep local data only | Nothing | None | No | Does not solve the admin requirement |
+
+**Why Supabase wins:** it is PostgreSQL (what you wanted, and what lecturers respect as a "real" database), it removes the need to write a backend server, it has an official Flutter package (`supabase_flutter`), and it has a free tier.
+
+### 7.2 Options considered for the Admin Dashboard
+
+| Option | Language to learn | Verdict |
+|---|---|---|
+| A. Flutter Web, same project, separate entry file | None new (Dart) | **Chosen** |
+| B. Separate React / Next.js website | JavaScript, React | New language in 3 days, too risky |
+| C. Admin screens hidden inside the phone app | None | Works, but a desk-style dashboard on a laptop looks far better in a demo |
+| D. Use Supabase Table Editor as the "admin" | None | Not a real product, weak for grading |
+
+**How option A works:** the same Flutter project gets a second starting file, `lib/main_admin.dart`. You run the customer app on the phone/emulator with `flutter run`, and the admin dashboard in Chrome with `flutter run -d chrome -t lib/main_admin.dart`. Both share the same Supabase connection code.
+
+### 7.3 State management
+
+The current app uses global variables and `setState`. We will **keep this style** and add a `services` folder with functions that load data from Supabase. We will not introduce Provider, Riverpod or Bloc in 3 days. This keeps the code readable for you and consistent with what you already wrote.
+
+### 7.4 Final technology stack
+
+| Layer | Technology |
+|---|---|
+| Customer app | Flutter (Android emulator or phone) |
+| Admin dashboard | Flutter Web (Chrome) |
+| Database | PostgreSQL on Supabase |
+| Authentication | Supabase Auth (email + password) |
+| Image storage | Supabase Storage (bucket `product-images`) |
+| Backend logic | Supabase Edge Functions (TypeScript, small) |
+| Payment | Stripe Checkout, Test Mode |
+| Flutter packages | `supabase_flutter`, `url_launcher`, `image_picker` |
+
+---
+
+## 8. Payment Decision: Stripe vs Bakong
+
+### 8.1 Comparison
+
+| Factor | Stripe | Bakong (NBC API) |
+|---|---|---|
+| Can start today | Yes, Test Mode is instant after sign up | No, you are still waiting for API access approval |
+| Test/sandbox mode | Yes, with test cards (4242 4242 4242 4242) | Depends on the access you are granted |
+| Documentation quality | Very large, many Flutter examples | Smaller, fewer Flutter examples |
+| Works on emulator demo | Yes | QR must be scanned by a real Bakong-enabled bank app |
+| Local relevance in Cambodia | Low. Stripe does not offer live accounts for businesses registered in Cambodia | High. KHQR is the national standard |
+| Risk for a 3-day deadline | Low | High (blocked on approval) |
+
+Important note on Stripe and Cambodia: when you sign up, Stripe asks for a business country, and Cambodia is not a supported country for live payments. For a **school demo in Test Mode** this does not matter: Test Mode works without activating the account. Be honest about this in your presentation: "Stripe is used in Test Mode for the demo. For a real Cambodian launch, the plan is to switch to Bakong KHQR."
+
+### 8.2 Recommendation
+
+**Use Stripe (Test Mode) as the one payment method for this project.** Present Bakong KHQR as the planned production payment in your "Future Work" slide. This gives you a working demo now and shows the lecturer you understand the local market.
+
+If your Bakong access is approved before Day 3 and Stripe is already done, we can discuss adding it, but we will not depend on it.
+
+### 8.3 How the Stripe payment will work (Stripe Checkout)
+
+We use **Stripe Checkout**: Stripe hosts the payment page, the app opens it, the customer types the test card, Stripe takes care of everything sensitive.
+
+```
+Customer taps "Pay with Card"
+        |
+        v
+[1] App saves the order in the database
+    payment_status = unpaid
+        |
+        v
+[2] App calls Edge Function "create-checkout" with the order id
+        |
+        v
+[3] Edge Function reads the order total FROM THE DATABASE
+    (never trust a price sent from the phone),
+    asks Stripe to create a Checkout Session using the SECRET key,
+    saves the session id on the order, returns the payment page URL
+        |
+        v
+[4] App opens the Stripe payment page in the browser
+        |
+        v
+[5] Customer pays with test card 4242 4242 4242 4242
+        |
+        v
+[6] Customer returns to the app, app calls Edge Function "verify-payment"
+        |
+        v
+[7] Edge Function asks Stripe "is this session paid?"
+    If yes: payment_status = paid, order_status = processing
+        |
+        v
+[8] App shows Order Success. Admin dashboard shows the order as Paid.
+```
+
+Why this design:
+- The Stripe secret key stays in the Edge Function, never in the app.
+- The price comes from the database, so a hacker cannot pay $1 for a $4,999 laptop.
+- Stripe Checkout needs much less Android setup than the in-app payment sheet, and it works in the emulator and in Chrome.
+
+Optional upgrade if time remains: a Stripe **webhook** (Stripe calls our Edge Function automatically when payment succeeds), so the order is marked Paid even if the customer closes the app before step 6.
+
+---
+
+## 9. System Architecture
+
+```
++---------------------------+         +---------------------------+
+|   CUSTOMER APP (Flutter)  |         |  ADMIN DASHBOARD (Flutter |
+|   Android phone/emulator  |         |  Web, runs in Chrome)     |
+|                           |         |                           |
+|  - Browse products        |         |  - Manage categories      |
+|  - Cart, checkout         |         |  - Manage products+images |
+|  - Pay, My Orders         |         |  - Manage orders          |
++-------------+-------------+         +-------------+-------------+
+              |  supabase_flutter (anon key + user login)  |
+              +---------------------+----------------------+
+                                    |
+                                    v
++-----------------------------------------------------------------+
+|                         SUPABASE PROJECT                         |
+|                                                                  |
+|  Auth --------> who is logged in, and their role (profiles)      |
+|                                                                  |
+|  PostgreSQL --> categories, products, orders, order_items,       |
+|                 profiles   (protected by RLS rules)              |
+|                                                                  |
+|  Storage -----> product-images bucket (public read)              |
+|                                                                  |
+|  Edge Functions -> create-checkout, verify-payment               |
+|                    (hold the Stripe SECRET key)                  |
++--------------------------------+--------------------------------+
+                                 |
+                                 v
+                    +-------------------------+
+                    |   STRIPE (Test Mode)    |
+                    |   Hosted Checkout page  |
+                    +-------------------------+
+```
+
+---
+
+## 10. Data Model (Database Design)
+
+### 10.1 Entity Relationship Diagram
+
+```
+ auth.users (managed by Supabase)
+      | 1
+      | 1
+ profiles ----------------------+
+  id (PK, = auth user id)       | 1
+  full_name                     |
+  email                         |
+  role  (customer | admin)      |
+                                | many
+ categories                   orders
+  id (PK)                       id (PK)
+  name                          order_code (e.g. SP1001)
+  icon_name                     user_id (FK -> profiles.id)
+  sort_order                    customer_name, phone, address
+  is_active                     total
+      | 1                       payment_method (cod | card)
+      |                         payment_status (unpaid | paid | failed)
+      | many                    order_status (pending | processing |
+ products                                     shipped | delivered | cancelled)
+  id (PK)                       stripe_session_id
+  category_id (FK)              created_at
+  name, brand                          | 1
+  price                                |
+  stock                                | many
+  image_url                     order_items
+  specs (text[])                  id (PK)
+  description                     order_id (FK -> orders.id)
+  is_popular, is_new              product_id (FK -> products.id)
+  is_active                       product_name   (copy at time of order)
+  created_at       1 ------ many  unit_price     (copy at time of order)
+                                  qty
+```
+
+### 10.2 Table definitions
+
+**profiles** - one row per user account
+
+| Column | Type | Rule | Notes |
+|---|---|---|---|
+| id | uuid | PK, = `auth.users.id` | Created automatically on sign up (database trigger) |
+| full_name | text | | Shown in the app (replaces `userName`) |
+| email | text | | |
+| role | text | default `customer` | `customer` or `admin` |
+| created_at | timestamptz | default now() | |
+
+**categories**
+
+| Column | Type | Rule | Notes |
+|---|---|---|---|
+| id | bigint | PK, auto | |
+| name | text | required, unique | e.g. "Gaming Laptop" |
+| icon_name | text | | e.g. `laptop_mac`. The app maps the text to a Flutter icon |
+| sort_order | int | default 0 | Order shown on Home |
+| is_active | boolean | default true | Hidden from the app when false |
+| created_at | timestamptz | default now() | |
+
+**products**
+
+| Column | Type | Rule | Notes |
+|---|---|---|---|
+| id | bigint | PK, auto | |
+| category_id | bigint | FK -> categories.id | |
+| name | text | required | |
+| brand | text | | |
+| price | numeric(10,2) | required, >= 0 | Money is never stored as float in a database |
+| stock | int | default 0, >= 0 | |
+| image_url | text | | Full URL from Storage, or old `assets/...` path |
+| specs | text[] | | List of spec lines, same as today |
+| description | text | | |
+| is_popular | boolean | default false | Shows in "Popular" on Home |
+| is_new | boolean | default false | Shows in "New" on Home |
+| is_active | boolean | default true | "Hide" instead of delete, so old orders stay valid |
+| created_at | timestamptz | default now() | |
+
+**orders**
+
+| Column | Type | Rule | Notes |
+|---|---|---|---|
+| id | bigint | PK, auto | |
+| order_code | text | unique | Friendly code like `SP1001` (same style as today) |
+| user_id | uuid | FK -> profiles.id | Owner of the order |
+| customer_name | text | required | |
+| phone | text | required | |
+| address | text | required | |
+| total | numeric(10,2) | required | Calculated from order_items |
+| payment_method | text | `cod` or `card` | |
+| payment_status | text | default `unpaid` | `unpaid`, `paid`, `failed` |
+| order_status | text | default `pending` | `pending`, `processing`, `shipped`, `delivered`, `cancelled` |
+| stripe_session_id | text | | Filled for card payments |
+| created_at | timestamptz | default now() | |
+
+**order_items**
+
+| Column | Type | Rule | Notes |
+|---|---|---|---|
+| id | bigint | PK, auto | |
+| order_id | bigint | FK -> orders.id, delete with order | |
+| product_id | bigint | FK -> products.id | |
+| product_name | text | | Copied at order time |
+| unit_price | numeric(10,2) | | Copied at order time |
+| qty | int | > 0 | |
+
+Why copy `product_name` and `unit_price` into `order_items`? If the admin changes the price of a laptop next week, the old receipt must still show what the customer actually paid. This is a standard e-commerce rule and a good point to explain to your lecturer.
+
+### 10.3 Mapping old app fields to new database columns
+
+| Old key in `app_data.dart` | New database column |
+|---|---|
+| `id` | `products.id` |
+| `name` | `products.name` |
+| `brand` | `products.brand` |
+| `category` (text) | `products.category_id` (number, linked to `categories`) |
+| `image` | `products.image_url` |
+| `price` | `products.price` |
+| `specs` | `products.specs` |
+| `description` | `products.description` |
+| `isPopular` | `products.is_popular` |
+| `isNew` | `products.is_new` |
+| (new) | `stock`, `is_active` |
+
+The service layer will convert database rows back into the same map keys the screens already use (`isPopular`, `image`, `category`), so **most screen files will barely change**.
+
+### 10.4 Order status lifecycle
+
+```
+                    (card paid via Stripe)
+ pending  ----------------------------------->  processing
+    |                                               |
+    | (admin confirms COD order)                    | (admin ships)
+    +---------------------------------------------> |
+                                                    v
+                                                 shipped
+                                                    |
+                                                    | (admin marks delivered)
+                                                    v
+                                                delivered
+
+ pending or processing --(admin or failed payment)--> cancelled
+```
+
+---
+
+## 11. Security Rules (RLS) in Plain Language
+
+| Table | Read | Create | Update | Delete |
+|---|---|---|---|---|
+| categories | Everyone (active only in app) | Admin | Admin | Admin |
+| products | Everyone (active only in app) | Admin | Admin | Admin |
+| profiles | Own row; admin reads all | Automatic on sign up | Own name only; admin all | No one |
+| orders | Own orders; admin reads all | Logged-in customer, for themself | Admin only (status). Payment status only by Edge Function | No one |
+| order_items | Items of own orders; admin all | Logged-in customer, for own order | No one | No one |
+| Storage `product-images` | Everyone | Admin | Admin | Admin |
+
+The Edge Functions use the secret service role key, which bypasses RLS. That is why only they can mark an order as `paid`. A customer cannot fake a payment from the app.
+
+---
+
+## 12. Functional Requirements
+
+Priority: **M** = Must have (needed for the demo), **S** = Should have, **C** = Could have (only if time remains).
+
+### 12.1 Authentication
+
+| ID | Requirement | Priority |
+|---|---|---|
+| FR-AUTH-01 | Customer can sign up with full name, email, password | M |
+| FR-AUTH-02 | Customer can log in and log out | M |
+| FR-AUTH-03 | App remembers the login after restart | S |
+| FR-AUTH-04 | Admin dashboard only allows users whose role is `admin` | M |
+| FR-AUTH-05 | A non-admin who logs in to the dashboard sees "Access denied" | M |
+
+### 12.2 Admin - Overview
+
+| ID | Requirement | Priority |
+|---|---|---|
+| FR-ADM-01 | Show total products, total categories, total orders | M |
+| FR-ADM-02 | Show total revenue (sum of paid orders) | S |
+| FR-ADM-03 | Show count of orders waiting (pending) | S |
+| FR-ADM-04 | Show the 5 latest orders | C |
+
+### 12.3 Admin - Categories
+
+| ID | Requirement | Priority |
+|---|---|---|
+| FR-CAT-01 | List all categories with product count | M |
+| FR-CAT-02 | Add a category (name, icon from a fixed list, sort order) | M |
+| FR-CAT-03 | Edit a category | M |
+| FR-CAT-04 | Hide/show a category | S |
+| FR-CAT-05 | Delete a category only if it has no products (show a message otherwise) | S |
+
+### 12.4 Admin - Products
+
+| ID | Requirement | Priority |
+|---|---|---|
+| FR-PRD-01 | List products in a table: image, name, category, price, stock, status | M |
+| FR-PRD-02 | Search products by name | S |
+| FR-PRD-03 | Filter products by category | S |
+| FR-PRD-04 | Add a product: name, brand, category, price, stock, specs, description, Popular, New | M |
+| FR-PRD-05 | Upload a product image from the computer | M |
+| FR-PRD-06 | Edit any product field and replace its image | M |
+| FR-PRD-07 | Hide/show a product (hidden products disappear from the app) | M |
+| FR-PRD-08 | Delete a product (with confirmation) | S |
+| FR-PRD-09 | Form validation: name required, price is a positive number | M |
+
+### 12.5 Admin - Orders
+
+| ID | Requirement | Priority |
+|---|---|---|
+| FR-ORD-01 | List orders: code, date, customer, total, payment method, payment status, order status | M |
+| FR-ORD-02 | Filter orders by order status | S |
+| FR-ORD-03 | View order detail with all items | M |
+| FR-ORD-04 | Change order status (pending, processing, shipped, delivered, cancelled) | M |
+
+### 12.6 Customer App
+
+| ID | Requirement | Priority |
+|---|---|---|
+| FR-APP-01 | Home and Products load categories and products from the database | M |
+| FR-APP-02 | Only active categories and products are shown | M |
+| FR-APP-03 | Show a loading indicator while data loads, and an error message with Retry if offline | M |
+| FR-APP-04 | Pull down to refresh products | S |
+| FR-APP-05 | Checkout saves the order and its items to the database | M |
+| FR-APP-06 | Customer can choose Cash on Delivery or Card (Stripe) | M |
+| FR-APP-07 | Card payment opens Stripe Checkout and marks the order Paid on success | M |
+| FR-APP-08 | My Orders lists the customer's own orders with live status from the database | M |
+| FR-APP-09 | Profile shows the real name and email of the logged-in user | S |
+| FR-APP-10 | Cannot add more than the available stock to cart | C |
+
+---
+
+## 13. Non-Functional Requirements
+
+| ID | Requirement |
+|---|---|
+| NFR-01 Security | No secret key in the Flutter code. All tables protected by RLS. |
+| NFR-02 Data integrity | Prices stored as `numeric`. Order price is calculated on the server for Stripe. |
+| NFR-03 Performance | Product list loads in under 3 seconds on normal Wi-Fi. Images compressed to under 300 KB. |
+| NFR-04 Usability | Admin dashboard usable on a laptop screen (min width 1024 px). Clear success/error messages after every save. |
+| NFR-05 Reliability | App does not crash when offline. It shows a message instead. |
+| NFR-06 Maintainability | All database calls live in `lib/services/`. Screens do not call Supabase directly. |
+| NFR-07 Consistency | Same red theme and font style as the current app, in both app and dashboard. |
+
+---
+
+## 14. User Stories and Acceptance Criteria
+
+Format: As a [role], I want [goal], so that [reason]. Acceptance criteria use Given / When / Then.
+
+**US-01 Add product (Admin)**
+As an admin, I want to add a new product with a picture, so that customers can buy it without a new app release.
+- Given I am logged in to the dashboard, when I fill the product form with a valid name, category, price and image and press Save, then the product appears in the products table and a "Product saved" message shows.
+- Given the product is active, when a customer opens or refreshes the Products page on the phone, then the new product is visible with its image.
+- Given I leave the name empty or enter a negative price, when I press Save, then I see a validation message and nothing is saved.
+
+**US-02 Hide product (Admin)**
+As an admin, I want to hide a product that is out of stock, so that customers do not order it.
+- Given a product is active, when I switch it to hidden, then it disappears from the phone app after refresh, but still appears in old orders.
+
+**US-03 Manage category (Admin)**
+As an admin, I want to add a category such as "Gaming Chair", so that I can expand the shop.
+- Given I add a category with an icon, when the customer refreshes Home, then the new category appears in the category row.
+
+**US-04 Update order status (Admin)**
+As an admin, I want to change an order's status, so that the customer knows the progress.
+- Given an order is `processing`, when I change it to `shipped`, then the customer sees `Shipped` in My Orders after refresh.
+
+**US-05 Sign up (Customer)**
+As a new customer, I want to create an account, so that my orders are saved to me.
+- Given I enter name, valid email and a password of 6+ characters, when I tap Sign Up, then I am logged in and see the Home page.
+
+**US-06 Pay by card (Customer)**
+As a customer, I want to pay by card, so that my order is confirmed immediately.
+- Given my cart has items, when I choose Card and pay on Stripe with test card 4242 4242 4242 4242, then I see Order Success, and the order is `paid` in the dashboard.
+- Given I cancel on the Stripe page, then the order stays `unpaid` and I see a message that payment was not completed.
+
+**US-07 Cash on Delivery (Customer)**
+As a customer, I want to pay cash on delivery.
+- Given I choose Cash on Delivery, when I place the order, then the order is saved as `pending` / `unpaid` and appears in the dashboard.
+
+**US-08 Track orders (Customer)**
+As a customer, I want to see all my past orders and their status.
+- Given I have placed orders, when I open My Orders, then I only see my own orders, newest first, with status.
+
+---
+
+## 15. Business Process Workflows
+
+### 15.1 Workflow A - Admin adds a new product
+
+```
+Admin                        Dashboard                      Supabase
+  |  open Products page          |                              |
+  |----------------------------->| load products -------------->|
+  |  click "Add Product"         |                              |
+  |----------------------------->| show empty form              |
+  |  fill fields, pick image     |                              |
+  |----------------------------->| validate form                |
+  |                              |   invalid -> show errors     |
+  |  click Save                  |                              |
+  |----------------------------->| upload image --------------->| Storage
+  |                              |<---------- image URL --------|
+  |                              | insert product row --------->| products
+  |                              |<---------- ok ---------------|
+  |<---- "Product saved" --------| refresh table                |
+```
+
+### 15.2 Workflow B - Customer buys a product (end to end)
+
+```
+1. Customer logs in
+2. Browses Home / Products (data from database)
+3. Opens product detail, taps Add to Cart (cart stays on phone)
+4. Opens Cart, taps Checkout
+5. Fills name, phone, address
+6. Chooses payment:
+     a) Cash on Delivery
+          -> order + items saved (payment unpaid, status pending)
+          -> Order Success page
+     b) Card (Stripe)
+          -> order + items saved (payment unpaid, status pending)
+          -> Stripe Checkout opens
+          -> success: verify -> payment paid, status processing -> Order Success
+          -> cancel:  order stays unpaid -> message "Payment not completed"
+7. Cart is cleared after the order is saved
+8. Customer can see the order in My Orders
+```
+
+### 15.3 Workflow C - Order fulfillment (Admin)
+
+```
+New order arrives (pending or processing)
+        |
+        v
+Admin opens Orders page, filters "pending"/"processing"
+        |
+        v
+Admin opens order detail, checks items and address
+        |
+        +-- COD order: set status -> processing (confirmed)
+        |
+        v
+Admin packs and ships -> set status "shipped"
+        |
+        v
+Delivered -> set status "delivered"
+        |
+        v
+Customer sees each status change in My Orders
+```
+
+---
+
+## 16. Admin Dashboard Screen Specification
+
+### 16.1 Layout
+
+```
++----------------------------------------------------------------+
+| 2YN Specter Admin                               admin@...  [Logout] |
++--------------+-------------------------------------------------+
+|  Overview    |                                                 |
+|  Categories  |            (selected page content)              |
+|  Products    |                                                 |
+|  Orders      |                                                 |
++--------------+-------------------------------------------------+
+```
+Left side menu (`NavigationRail`), page content on the right. Same red color seed as the phone app.
+
+### 16.2 Screens
+
+| Screen | Content | Actions |
+|---|---|---|
+| Admin Login | Email, password, Login button | Login; reject non-admin |
+| Overview | 4 number cards: Products, Categories, Orders, Revenue. Latest orders list | Click a card to go to its page |
+| Categories | Table: icon, name, product count, sort order, active switch | Add, Edit (dialog), Delete |
+| Products | Search box, category dropdown, table: image, name, category, price, stock, popular, new, active | Add, Edit, Delete, toggle active |
+| Product Form | Image preview + Upload button, name, brand, category dropdown, price, stock, specs (one per line), description, Popular/New/Active switches | Save, Cancel |
+| Orders | Status filter chips, table: code, date, customer, total, method, payment, status | Open detail |
+| Order Detail | Customer info, item list with qty and price, total, payment info, status dropdown | Update status |
+
+---
+
+## 17. Changes to the Customer App
+
+| File | Change |
+|---|---|
+| `pubspec.yaml` | Add `supabase_flutter`, `url_launcher`, `image_picker` |
+| `lib/main.dart` | Initialise Supabase before `runApp`. Open Home if already logged in |
+| `lib/data/app_data.dart` | Remove hard-coded products/categories. Keep cart, favorites and helper functions. Products and categories become lists filled from the database |
+| `lib/views/login_page.dart` | Use Supabase Auth. Add link to Sign Up |
+| `lib/views/signup_page.dart` | New screen |
+| `lib/views/home_page.dart`, `product_page.dart` | Load data with a loading spinner and error/Retry |
+| `lib/widgets/product_card.dart`, `detail_page.dart` | Show image from network URL, fall back to asset for old products |
+| `lib/views/checkout_page.dart` | Save order to database; Card option starts Stripe flow |
+| `lib/views/my_orders_page.dart` | Read orders from database, show status badge |
+| `lib/views/profile_page.dart` | Real name/email, real logout |
+
+Image strategy: the 34 existing products keep their `assets/...` paths at first (they still work because the images are inside the app). New products added by the admin use a Storage URL. The image widget checks: if the path starts with `http`, load from the network, otherwise load from assets. Later we can upload the old images too.
+
+---
+
+## 18. Folder and File Structure (after the project)
+
+```
+su35_ecommerce_app_v1/
+  docs/
+    PROJECT_PLAN.md             <- this document
+  supabase/
+    01_schema.sql               tables, trigger for profiles
+    02_policies.sql             RLS rules and storage rules
+    03_seed.sql                 7 categories + 34 products
+    functions/
+      create-checkout/index.ts  Stripe: create payment page
+      verify-payment/index.ts   Stripe: confirm payment
+  lib/
+    main.dart                   customer app start
+    main_admin.dart             admin dashboard start (NEW)
+    core/
+      supabase_config.dart      project URL + anon key (public)
+      app_icons.dart            text name -> Flutter icon map
+    data/
+      app_data.dart             cart, favorites, helpers (kept)
+    services/                   all database calls (NEW)
+      auth_service.dart
+      category_service.dart
+      product_service.dart
+      order_service.dart
+      payment_service.dart
+      storage_service.dart
+    views/                      customer screens (existing + signup)
+    widgets/
+      product_card.dart
+      product_image.dart        network-or-asset image (NEW)
+    admin/                      admin dashboard screens (NEW)
+      admin_login_page.dart
+      admin_shell.dart          side menu layout
+      overview_page.dart
+      categories_page.dart
+      products_page.dart
+      product_form_page.dart
+      orders_page.dart
+      order_detail_page.dart
+```
+
+---
+
+## 19. 3-Day Implementation Plan
+
+Working assumption: about 8 focused hours per day. Each day ends with a **checkpoint**. Do not move to the next day's work until the checkpoint passes. If a day runs late, cut items marked S or C, never M.
+
+Who does what:
+- **You** create the accounts, run the app, click and test, and tell me what you see (copy errors exactly).
+- **I** write the SQL, Dart and TypeScript code, explain each file, and fix errors with you.
+
+### Day 0 - Today (1 to 2 hours): Preparation
+
+| # | Task | Owner | Done when |
+|---|---|---|---|
+| 0.1 | Back up the project folder (copy it, or `git init` and first commit) | You | A copy exists |
+| 0.2 | Create a Supabase account and a new project (region: Singapore) | You | Project dashboard opens |
+| 0.3 | Save the database password somewhere safe | You | Written down |
+| 0.4 | Create a Stripe account, stay in Test Mode | You | Test API keys visible |
+| 0.5 | Confirm `flutter run` and `flutter run -d chrome` both work | You | Both start |
+| 0.6 | Read Sections 3, 8 and 10 of this document | You | Questions noted |
+
+### Day 1: Database and connecting the customer app
+
+| # | Task | Time | Output |
+|---|---|---|---|
+| 1.1 | Run `01_schema.sql` in Supabase SQL Editor | 0.5 h | Tables visible in Table Editor |
+| 1.2 | Run `02_policies.sql` (RLS + storage bucket) | 0.5 h | RLS enabled on all tables |
+| 1.3 | Run `03_seed.sql` (existing 7 categories, 34 products) | 0.5 h | Data visible in Table Editor |
+| 1.4 | Add Flutter packages, create `supabase_config.dart`, init in `main.dart` | 0.5 h | App starts without error |
+| 1.5 | Write `category_service.dart` and `product_service.dart` | 1 h | Functions return data |
+| 1.6 | Update Home, Products, Detail, Product Card to use database data + loading/error | 2 h | App looks the same as before, but data comes from Supabase |
+| 1.7 | Sign up / Login / Logout with Supabase Auth, `profiles` trigger | 1.5 h | New user can sign up and log in |
+| 1.8 | Make your own account `admin` in Table Editor | 5 min | role = admin |
+| 1.9 | Learning review: walk through the code together | 0.5 h | You can explain the data flow |
+
+**Checkpoint Day 1:** change a product price in the Supabase Table Editor, pull to refresh on the phone, the new price appears. A new user can sign up.
+
+### Day 2: Admin Dashboard and real orders
+
+| # | Task | Time | Output |
+|---|---|---|---|
+| 2.1 | `main_admin.dart`, Admin Login with role check, `admin_shell.dart` side menu | 1 h | Dashboard opens in Chrome, non-admin blocked |
+| 2.2 | Categories page: list, add, edit, hide, delete | 1.5 h | FR-CAT done |
+| 2.3 | Products page: table, search, filter | 1 h | FR-PRD-01..03 |
+| 2.4 | Product form with image upload to Storage | 2 h | FR-PRD-04..09 |
+| 2.5 | Checkout saves order + order_items to the database (COD) | 1 h | Order rows appear |
+| 2.6 | My Orders reads from the database | 0.5 h | Customer sees own orders |
+| 2.7 | Orders page + Order detail + status update; Overview cards | 1 h | FR-ORD, FR-ADM |
+
+**Checkpoint Day 2:** add a product with an image in the dashboard, it appears on the phone. Place a COD order on the phone, it appears in the dashboard. Change it to Shipped, the phone shows Shipped.
+
+### Day 3: Stripe payment, testing, demo preparation
+
+| # | Task | Time | Output |
+|---|---|---|---|
+| 3.1 | Save Stripe secret key as a Supabase secret | 15 min | Secret stored, not in code |
+| 3.2 | Create and deploy `create-checkout` Edge Function | 1 h | Returns a Stripe URL |
+| 3.3 | Create and deploy `verify-payment` Edge Function | 45 min | Marks order paid |
+| 3.4 | Checkout "Card" option: open Stripe, verify on return, handle cancel | 1.5 h | US-06 passes |
+| 3.5 | Run the full test plan (Section 20), fix bugs | 2 h | All M tests pass |
+| 3.6 | Prepare demo data: clean test orders, nice product images | 0.5 h | Clean dashboard |
+| 3.7 | Rehearse the demo script twice, record a backup video | 1 h | Video saved |
+| 3.8 | Optional: Stripe webhook, stock check, overview chart | if time | C items |
+
+**Checkpoint Day 3:** full demo script runs from start to finish twice without errors. Backup video recorded.
+
+### Cut list if you fall behind (cut from the top)
+
+1. Overview chart / latest orders (C)
+2. Stock limit in cart (C)
+3. Stripe webhook (C)
+4. Category delete protection (S) - use hide instead
+5. Product search and filter (S)
+6. Remember login after restart (S)
+
+Never cut: database, admin product add with image, orders saved and status updated, Stripe test payment.
+
+---
+
+## 20. Testing Plan
+
+| ID | Test | Steps | Expected result |
+|---|---|---|---|
+| T-01 | Sign up | Sign up with new email | Logged in, Home shows, profile row created with role customer |
+| T-02 | Wrong password | Log in with wrong password | Error message, stays on login |
+| T-03 | Products load | Open Home and Products | 34 seeded products and 7 categories appear |
+| T-04 | Offline | Turn off Wi-Fi, open app | Error message with Retry, no crash |
+| T-05 | Admin access | Log in to dashboard as customer | "Access denied" |
+| T-06 | Add category | Add "Gaming Chair" | Appears in dashboard and on phone Home |
+| T-07 | Add product with image | Add product, upload image | Appears on phone with image |
+| T-08 | Validation | Save product with empty name / price -5 | Error shown, nothing saved |
+| T-09 | Hide product | Toggle a product hidden | Disappears from phone after refresh |
+| T-10 | Edit price | Change price in dashboard | Phone shows new price; old orders keep old price |
+| T-11 | COD order | Checkout with Cash on Delivery | Order in dashboard, pending/unpaid |
+| T-12 | Card success | Pay with 4242 4242 4242 4242, any future date, any CVC | Order paid/processing; payment visible in Stripe dashboard |
+| T-13 | Card declined | Pay with 4000 0000 0000 0002 | Stripe shows decline, order stays unpaid |
+| T-14 | Card cancel | Press back on Stripe page | Order unpaid, message shown |
+| T-15 | Status update | Admin sets Shipped | Customer sees Shipped |
+| T-16 | Privacy | Customer B opens My Orders | Does not see Customer A's orders |
+| T-17 | Security | Search the Flutter code for `sk_test` | Not found anywhere in `lib/` |
+
+---
+
+## 21. Demo Script for the Lecturer (about 7 minutes)
+
+Setup before the demo: laptop with Chrome (dashboard) on one side, Android emulator or phone (mirrored) on the other side. Both logged in. Supabase project opened once in the morning (free projects pause after a period of no activity). Backup video ready.
+
+| Time | Show | Say (key message) |
+|---|---|---|
+| 0:00 | Title slide / architecture diagram (Section 9) | "2YN Specter is a mobile shop with a separate admin dashboard, both connected to one PostgreSQL database on Supabase." |
+| 0:45 | Phone: sign up a new customer, browse Home | "Accounts are real, managed by Supabase Auth. Products come from the database." |
+| 1:45 | Dashboard: log in as admin, Overview | "Only users with the admin role can open this dashboard. This is enforced in the database itself with Row Level Security." |
+| 2:30 | Dashboard: add a new product with an image | "The image goes to Supabase Storage, the product to PostgreSQL." |
+| 3:15 | Phone: refresh, new product appears, open it | "No app update was needed. This is the main business value." |
+| 3:45 | Phone: add to cart, checkout, choose Card | "We use Stripe in Test Mode. The app never sees the card number." |
+| 4:30 | Stripe page: pay with 4242 card, return to app | "The price is calculated on the server, so the customer cannot change it." |
+| 5:15 | Dashboard: order shows Paid. Change status to Shipped | "This is the fulfillment workflow." |
+| 5:45 | Phone: My Orders shows Shipped | "Customer and admin are always in sync." |
+| 6:15 | Supabase Table Editor and Stripe dashboard (quick) | "Here is the real data and the real test payment." |
+| 6:45 | Future work slide | "Next: Bakong KHQR for the Cambodian market, push notifications, sales reports." |
+
+Likely lecturer questions and short answers:
+
+| Question | Answer |
+|---|---|
+| Why Supabase and not your own backend? | It is real PostgreSQL with auto-generated API, auth and storage, so I could focus on features and security rules in a short timeline. |
+| How is the admin protected? | A `role` column in `profiles` and RLS policies in the database. Even if someone edits the app, the database refuses non-admin writes. |
+| Can a user change the price before paying? | No. The Edge Function reads the total from the database and creates the Stripe session on the server. |
+| Why Stripe and not Bakong? | Bakong API access was still pending. Stripe Test Mode let me build and prove the payment flow. The payment code is isolated in `payment_service.dart` and the Edge Functions, so Bakong can replace it later. |
+| What happens if the product price changes after an order? | `order_items` stores the name and price at the time of the order, so history is correct. |
+| Why hide instead of delete products? | Old orders reference the product. Hiding keeps history safe. |
+
+---
+
+## 22. Risks and Mitigations
+
+| Risk | Likelihood | Impact | Mitigation |
+|---|---|---|---|
+| Learning curve slows Day 1 | Medium | High | Follow the day plan strictly; I explain each file as we go |
+| Supabase email confirmation blocks sign up | High | Medium | Turn off "Confirm email" in Supabase Auth settings for the demo |
+| Android emulator cannot load images/network | Low | Medium | Check `INTERNET` permission in AndroidManifest; test on Day 1 |
+| Stripe sign-up asks for country (Cambodia not listed) | High | Medium | Test Mode works without activation; explain it in the demo |
+| Bakong approval never arrives | High | Low | Bakong is out of scope; Future Work only |
+| Secret key accidentally in Flutter code | Low | High | Test T-17; keys only in Supabase secrets |
+| No internet in the classroom | Medium | High | Phone hotspot + recorded backup video |
+| Supabase free project paused before demo | Medium | High | Open the dashboard on the morning of the demo |
+| Large images make the app slow | Medium | Low | Resize images to max 800 px before upload |
+| Running out of time | Medium | High | Use the cut list in Section 19 |
+
+---
+
+## 23. What You Need to Prepare Before We Start
+
+1. A backup copy of the project folder.
+2. Supabase account and project created. Then give me (in our chat):
+   - Project URL (looks like `https://xxxx.supabase.co`)
+   - The **anon / publishable** key (public, safe to share with me)
+   - Do **not** paste the service role key or database password into the chat or the code.
+3. Stripe account in Test Mode. You will paste the **secret** test key only into Supabase secrets yourself (I will show you where). The publishable key is not needed for Stripe Checkout.
+4. Confirm which device you will demo on (emulator or real Android phone).
+5. Tell me your preferred admin email (for the admin account).
+
+---
+
+## 24. Glossary
+
+| Term | Meaning |
+|---|---|
+| API | A set of URLs an app calls to read or write data |
+| Anon key | Public Supabase key used by the app; limited by RLS |
+| Auth | The system that handles sign up, login and who is logged in |
+| Bucket | A folder in Supabase Storage |
+| CRUD | Create, Read, Update, Delete - the four basic data actions |
+| Checkout Session | A one-time Stripe payment page created for one order |
+| Edge Function | Small server code hosted by Supabase, used for secret work |
+| ERD | Entity Relationship Diagram - a picture of tables and their links |
+| FK (Foreign Key) | A column that points to a row in another table |
+| PK (Primary Key) | The unique id of a row |
+| KHQR | Cambodia's national QR payment standard, used by Bakong |
+| PostgreSQL | A popular, free, professional SQL database |
+| RLS | Row Level Security - database rules for who can see/change which rows |
+| Seed data | Starting data loaded into a new database |
+| Service role key | Secret Supabase key that bypasses RLS; server only |
+| Test Mode | Stripe sandbox using fake cards and no real money |
+| Webhook | A URL that another service (Stripe) calls automatically when something happens |
