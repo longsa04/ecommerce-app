@@ -7,10 +7,11 @@ import 'package:su35_ecommerce_app/services/product_service.dart';
 // Cart, favorites and orders still live on the phone for now.
 // =====================================================
 
-// ---------- USER (demo login) ---------
-String userName = 'Chris';
-String userEmail = 'chris@gmail.com';
-String userPassword = '123';
+// ---------- USER ---------
+// Filled from the profiles table after login (see auth_service.dart).
+String userName = '';
+String userEmail = '';
+String userRole = 'customer'; // 'customer' or 'admin'
 
 // ---------- CATEGORIES AND PRODUCTS ---------
 // These now come from the Supabase database (see lib/services/).

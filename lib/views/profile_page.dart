@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:su35_ecommerce_app/data/app_data.dart';
+import 'package:su35_ecommerce_app/services/auth_service.dart';
 import 'package:su35_ecommerce_app/views/login_page.dart';
 import 'package:su35_ecommerce_app/views/my_orders_page.dart';
 
@@ -33,19 +34,24 @@ class _ProfilePageState extends State<ProfilePage> {
                   radius: 32,
                   backgroundColor: Colors.red,
                   child: Text(
-                    userName[0], // first letter of the name
+                    // first letter of the name ('?' if there is no name)
+                    userName.isEmpty ? '?' : userName[0].toUpperCase(),
                     style: TextStyle(fontSize: 28, color: Colors.white, fontWeight: FontWeight.bold),
                   ),
                 ),
                 SizedBox(width: 15),
-                Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(userName,
-                        style: TextStyle(fontSize: 20, color: Colors.white, fontWeight: FontWeight.bold)),
-                    SizedBox(height: 4),
-                    Text(userEmail, style: TextStyle(color: Colors.grey)),
-                  ],
+                // Expanded + ellipsis so a long email does not overflow
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(userName,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(fontSize: 20, color: Colors.white, fontWeight: FontWeight.bold)),
+                      SizedBox(height: 4),
+                      Text(userEmail, overflow: TextOverflow.ellipsis, style: TextStyle(color: Colors.grey)),
+                    ],
+                  ),
                 ),
               ],
             ),
@@ -114,8 +120,11 @@ class _ProfilePageState extends State<ProfilePage> {
             child: Text('Cancel'),
           ),
           TextButton(
-            onPressed: () {
+            onPressed: () async {
               Navigator.pop(dialogContext);
+              // sign out from Supabase and clear cart, favorites, orders
+              await signOut();
+              if (!mounted) return;
               // go to Login and remove all old pages
               Navigator.pushAndRemoveUntil(
                 context,

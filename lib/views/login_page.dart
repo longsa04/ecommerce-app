@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
-import 'package:su35_ecommerce_app/data/app_data.dart';
+import 'package:su35_ecommerce_app/services/auth_service.dart';
 import 'package:su35_ecommerce_app/views/main_page.dart';
+import 'package:su35_ecommerce_app/views/signup_page.dart';
 
 class LoginPage extends StatefulWidget {
   const LoginPage({super.key});
@@ -12,8 +13,40 @@ class LoginPage extends StatefulWidget {
 class _LoginPageState extends State<LoginPage> {
 
   bool isObscure = true;
+  bool isLoading = false; // true while we wait for Supabase
   final emailController = TextEditingController();
   final passwordController = TextEditingController();
+
+  Future<void> login() async {
+    String email = emailController.text.trim();
+    String password = passwordController.text;
+
+    if (email.isEmpty || password.isEmpty) {
+      showMessage('Please enter email and password');
+      return;
+    }
+
+    setState(() {
+      isLoading = true;
+    });
+    try {
+      await signIn(email, password);
+      if (!mounted) return;
+      // go to the main app and remove the Login page from history
+      Navigator.pushAndRemoveUntil(context, MaterialPageRoute(builder: (context) => MainPage()), (Route<dynamic> route) => false, );
+    } catch (e) {
+      showMessage(authErrorMessage(e));
+    }
+    if (!mounted) return;
+    setState(() {
+      isLoading = false;
+    });
+  }
+
+  void showMessage(String text) {
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(text)));
+  }
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
@@ -37,6 +70,7 @@ class _LoginPageState extends State<LoginPage> {
             SizedBox(height: 30,),
             TextField(
               controller: emailController,
+              keyboardType: TextInputType.emailAddress,
               decoration: InputDecoration(
                 hintText: 'Email',
                 prefixIcon: Icon(Icons.email),
@@ -62,20 +96,8 @@ class _LoginPageState extends State<LoginPage> {
             ),
             SizedBox(height: 20,),
             GestureDetector(
-              onTap: (){
-                String email = emailController.text;
-                String password = passwordController.text;
-                // demo account is saved in app_data.dart
-                if(email == userEmail && password == userPassword){
-                  Navigator.pushAndRemoveUntil(context, MaterialPageRoute(builder: (context) => MainPage()), (Route<dynamic> route) => false, );
-                }else{
-                  const snackBar = SnackBar(content: Text('Login Failed'));
-                  // Find the ScaffoldMessenger in the widget tree
-                  // and use it to show a SnackBar.
-                  ScaffoldMessenger.of(context).showSnackBar(snackBar);
-                }
-
-              },
+              // do nothing while loading, so the user cannot tap twice
+              onTap: isLoading ? null : login,
               child: Container(
                 width: double.infinity,
                 height: 50,
@@ -84,14 +106,31 @@ class _LoginPageState extends State<LoginPage> {
                   borderRadius: BorderRadius.circular(5),
                   color: Colors.red,
                 ),
-                child:
-                  Text(
-                      'Login',
-                      style: TextStyle(fontSize: 18, color: Colors.white),
-              
-                  ),
+                child: isLoading
+                    ? SizedBox(
+                        width: 24,
+                        height: 24,
+                        child: CircularProgressIndicator(color: Colors.white, strokeWidth: 3),
+                      )
+                    : Text(
+                        'Login',
+                        style: TextStyle(fontSize: 18, color: Colors.white),
+                      ),
               ),
-            )
+            ),
+            SizedBox(height: 10,),
+            Row(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                Text("Don't have an account?"),
+                TextButton(
+                  onPressed: () {
+                    Navigator.push(context, MaterialPageRoute(builder: (context) => SignupPage()));
+                  },
+                  child: Text('Sign up', style: TextStyle(color: Colors.red, fontWeight: FontWeight.bold)),
+                ),
+              ],
+            ),
 
           ],
         ),
