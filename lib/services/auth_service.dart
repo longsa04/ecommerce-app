@@ -76,8 +76,10 @@ String authErrorMessage(Object error) {
   }
   if (error is AuthException) {
     final message = error.message.toLowerCase();
+    // Supabase gives the same error for "wrong password" and "no account",
+    // so attackers cannot find out which emails are registered.
     if (message.contains('invalid login credentials')) {
-      return 'Wrong email or password';
+      return 'Wrong email or password. New here? Tap Sign up.';
     }
     if (message.contains('already registered')) {
       return 'This email already has an account. Please log in.';
