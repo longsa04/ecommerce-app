@@ -79,7 +79,7 @@ The key idea for the demo: **the admin changes something on the laptop, and the 
 All data is in one file: `lib/data/app_data.dart`.
 
 - `listCategory` - 7 categories, each with a name and a Flutter icon.
-- `products` - 34 products, each a map with `id, name, brand, category, image, price, specs, description, isPopular, isNew`.
+- `products` - 38 products, each a map with `id, name, brand, category, image, price, specs, description, isPopular, isNew`.
 - `cartItems`, `favoriteItems`, `orders` - empty lists that fill up while the app runs.
 - Helper functions: `addToCart`, `cartTotal`, `getPopularProducts`, `getNewProducts`, and so on.
 - Product images are stored inside the app in `assets/images/...`.
@@ -177,7 +177,7 @@ A company (Stripe, Bakong, ABA PayWay, etc.) that takes the customer's money saf
 - Supabase project with tables: `profiles`, `categories`, `products`, `orders`, `order_items`.
 - Security rules (RLS) for customers and admins.
 - Storage bucket for product images.
-- Seed data: move the 7 existing categories and 34 existing products into the database.
+- Seed data: move the 7 existing categories and 38 existing products into the database.
 - Two small Edge Functions for Stripe (create payment, verify payment).
 
 **Admin Dashboard (Flutter Web)**
@@ -783,7 +783,7 @@ Left side menu (`NavigationRail`), page content on the right. Same red color see
 | `lib/views/my_orders_page.dart` | Read orders from database, show status badge |
 | `lib/views/profile_page.dart` | Real name/email, real logout |
 
-Image strategy: the 34 existing products keep their `assets/...` paths at first (they still work because the images are inside the app). New products added by the admin use a Storage URL. The image widget checks: if the path starts with `http`, load from the network, otherwise load from assets. Later we can upload the old images too.
+Image strategy: the 38 existing products keep their `assets/...` paths at first (they still work because the images are inside the app). New products added by the admin use a Storage URL. The image widget checks: if the path starts with `http`, load from the network, otherwise load from assets. Later we can upload the old images too.
 
 ---
 
@@ -796,7 +796,7 @@ su35_ecommerce_app_v1/
   supabase/
     01_schema.sql               tables, trigger for profiles
     02_policies.sql             RLS rules and storage rules
-    03_seed.sql                 7 categories + 34 products
+    03_seed.sql                 7 categories + 38 products
     functions/
       create-checkout/index.ts  Stripe: create payment page
       verify-payment/index.ts   Stripe: confirm payment
@@ -857,7 +857,7 @@ Who does what:
 |---|---|---|---|
 | 1.1 | Run `01_schema.sql` in Supabase SQL Editor | 0.5 h | Tables visible in Table Editor |
 | 1.2 | Run `02_policies.sql` (RLS + storage bucket) | 0.5 h | RLS enabled on all tables |
-| 1.3 | Run `03_seed.sql` (existing 7 categories, 34 products) | 0.5 h | Data visible in Table Editor |
+| 1.3 | Run `03_seed.sql` (existing 7 categories, 38 products) | 0.5 h | Data visible in Table Editor |
 | 1.4 | Add Flutter packages, create `supabase_config.dart`, init in `main.dart` | 0.5 h | App starts without error |
 | 1.5 | Write `category_service.dart` and `product_service.dart` | 1 h | Functions return data |
 | 1.6 | Update Home, Products, Detail, Product Card to use database data + loading/error | 2 h | App looks the same as before, but data comes from Supabase |
@@ -915,7 +915,7 @@ Never cut: database, admin product add with image, orders saved and status updat
 |---|---|---|---|
 | T-01 | Sign up | Sign up with new email | Logged in, Home shows, profile row created with role customer |
 | T-02 | Wrong password | Log in with wrong password | Error message, stays on login |
-| T-03 | Products load | Open Home and Products | 34 seeded products and 7 categories appear |
+| T-03 | Products load | Open Home and Products | 38 seeded products and 7 categories appear |
 | T-04 | Offline | Turn off Wi-Fi, open app | Error message with Retry, no crash |
 | T-05 | Admin access | Log in to dashboard as customer | "Access denied" |
 | T-06 | Add category | Add "Gaming Chair" | Appears in dashboard and on phone Home |
