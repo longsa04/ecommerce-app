@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:su35_ecommerce_app/data/app_data.dart';
 import 'package:su35_ecommerce_app/services/auth_service.dart';
+import 'package:su35_ecommerce_app/services/order_service.dart';
 import 'package:su35_ecommerce_app/views/login_page.dart';
 import 'package:su35_ecommerce_app/views/my_orders_page.dart';
 
@@ -12,6 +13,23 @@ class ProfilePage extends StatefulWidget {
 }
 
 class _ProfilePageState extends State<ProfilePage> {
+  @override
+  void initState() {
+    super.initState();
+    loadOrderCount();
+  }
+
+  // Load the orders so the "My Orders" count is correct.
+  Future<void> loadOrderCount() async {
+    try {
+      orders = await fetchMyOrders();
+    } catch (e) {
+      // no internet: keep the old count
+    }
+    if (!mounted) return;
+    setState(() {});
+  }
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
@@ -63,7 +81,9 @@ class _ProfilePageState extends State<ProfilePage> {
             title: 'My Orders',
             trailingText: '${orders.length}',
             onTap: () {
-              Navigator.push(context, MaterialPageRoute(builder: (context) => MyOrdersPage()));
+              // when we come back, redraw so the count is up to date
+              Navigator.push(context, MaterialPageRoute(builder: (context) => MyOrdersPage()))
+                  .then((value) => setState(() {}));
             },
           ),
           buildMenuItem(

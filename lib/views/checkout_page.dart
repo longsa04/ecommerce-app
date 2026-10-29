@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:su35_ecommerce_app/data/app_data.dart';
+import 'package:su35_ecommerce_app/services/order_service.dart';
 import 'package:su35_ecommerce_app/views/order_success_page.dart';
 
 class CheckoutPage extends StatefulWidget {
@@ -16,40 +17,57 @@ class _CheckoutPageState extends State<CheckoutPage> {
   final addressController = TextEditingController();
 
   String payment = 'Cash on Delivery';
+  bool isPlacing = false; // true while the order is being saved
 
-  void placeOrder() {
-    String name = nameController.text;
-    String phone = phoneController.text;
-    String address = addressController.text;
+  Future<void> submitOrder() async {
+    String name = nameController.text.trim();
+    String phone = phoneController.text.trim();
+    String address = addressController.text.trim();
 
     // simple check: no empty boxes
     if (name.isEmpty || phone.isEmpty || address.isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Please fill in all fields')),
-      );
+      showMessage('Please fill in all fields');
+      return;
+    }
+    if (cartItems.isEmpty) {
+      showMessage('Your cart is empty');
       return;
     }
 
-    DateTime now = DateTime.now();
-    var order = {
-      'id': 'SP${1001 + orders.length}',
-      'date': '${now.day}/${now.month}/${now.year} ${now.hour}:${now.minute.toString().padLeft(2, '0')}',
-      'items': List.from(cartItems), // copy, because we clear the cart below
-      'total': cartTotal(),
-      'name': name,
-      'phone': phone,
-      'address': address,
-      'payment': payment,
-    };
+    setState(() {
+      isPlacing = true;
+    });
+    try {
+      // save to the database (card payment with Stripe comes on Day 3)
+      final order = await placeOrder(
+        name: name,
+        phone: phone,
+        address: address,
+        paymentMethod: payment == 'Credit / Debit Card' ? 'card' : 'cod',
+        cart: cartItems,
+      );
 
-    orders.add(order);
-    cartItems.clear();
+      // only clear the cart AFTER the order is safely saved
+      orders.insert(0, order);
+      cartItems.clear();
 
-    // replace checkout with the success page (so Back does not come back here)
-    Navigator.pushReplacement(
-      context,
-      MaterialPageRoute(builder: (context) => OrderSuccessPage(order: order)),
-    );
+      if (!mounted) return;
+      // replace checkout with the success page (so Back does not come back here)
+      Navigator.pushReplacement(
+        context,
+        MaterialPageRoute(builder: (context) => OrderSuccessPage(order: order)),
+      );
+    } catch (e) {
+      showMessage('Could not place the order. Please check your internet and try again.');
+      if (!mounted) return;
+      setState(() {
+        isPlacing = false;
+      });
+    }
+  }
+
+  void showMessage(String text) {
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(text)));
   }
 
   @override
@@ -145,7 +163,8 @@ class _CheckoutPageState extends State<CheckoutPage> {
         color: Colors.white,
         child: SafeArea(
           child: GestureDetector(
-            onTap: placeOrder,
+            // do nothing while saving, so the order is not placed twice
+            onTap: isPlacing ? null : submitOrder,
             child: Container(
               height: 50,
               alignment: Alignment.center,
@@ -153,8 +172,14 @@ class _CheckoutPageState extends State<CheckoutPage> {
                 color: Colors.red,
                 borderRadius: BorderRadius.circular(8),
               ),
-              child: Text('Place Order',
-                  style: TextStyle(fontSize: 17, color: Colors.white, fontWeight: FontWeight.bold)),
+              child: isPlacing
+                  ? SizedBox(
+                      width: 24,
+                      height: 24,
+                      child: CircularProgressIndicator(color: Colors.white, strokeWidth: 3),
+                    )
+                  : Text('Place Order',
+                      style: TextStyle(fontSize: 17, color: Colors.white, fontWeight: FontWeight.bold)),
             ),
           ),
         ),
