@@ -38,3 +38,42 @@ Map productFromRow(Map row) {
     'isNew': row['is_new'],
   };
 }
+
+// =====================================================
+// ADMIN ONLY
+// The database rules (RLS) refuse these for normal customers.
+// The admin pages use the database column names directly
+// (is_active, image_url, ...), so no conversion is needed.
+// =====================================================
+
+// All products (also hidden ones), newest first.
+Future<List> fetchAllProductsAdmin() async {
+  return await Supabase.instance.client
+      .from('products')
+      .select('*, categories(name)')
+      .order('id', ascending: false);
+}
+
+// Add a new product (id == null) or update an existing one.
+// data uses the database column names, e.g. {'name': ..., 'price': ...}
+Future<void> saveProduct(int? id, Map<String, dynamic> data) async {
+  final table = Supabase.instance.client.from('products');
+  if (id == null) {
+    await table.insert(data);
+  } else {
+    await table.update(data).eq('id', id);
+  }
+}
+
+// Hide or show a product in the app.
+Future<void> setProductActive(int id, bool isActive) async {
+  await Supabase.instance.client
+      .from('products')
+      .update({'is_active': isActive})
+      .eq('id', id);
+}
+
+// Delete a product. The database refuses if it is part of an order.
+Future<void> deleteProduct(int id) async {
+  await Supabase.instance.client.from('products').delete().eq('id', id);
+}

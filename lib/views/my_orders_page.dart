@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:su35_ecommerce_app/data/app_data.dart';
 import 'package:su35_ecommerce_app/services/order_service.dart';
+import 'package:su35_ecommerce_app/widgets/status_badge.dart';
 
 // StatefulWidget because the orders are loaded from the database.
 class MyOrdersPage extends StatefulWidget {
@@ -117,7 +118,7 @@ class _MyOrdersPageState extends State<MyOrdersPage> {
                   Text('Order ${order['id']}',
                       style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
                   Spacer(),
-                  buildStatusBadge('${order['status']}'),
+                  StatusBadge('${order['status']}'),
                 ],
               ),
               SizedBox(height: 3),
@@ -149,35 +150,6 @@ class _MyOrdersPageState extends State<MyOrdersPage> {
           ),
         );
       },
-    );
-  }
-
-  // Small coloured label. Each status has its own colour.
-  Widget buildStatusBadge(String status) {
-    MaterialColor color;
-    if (status == 'pending') {
-      color = Colors.orange;
-    } else if (status == 'processing') {
-      color = Colors.blue;
-    } else if (status == 'shipped') {
-      color = Colors.purple;
-    } else if (status == 'delivered') {
-      color = Colors.green;
-    } else {
-      color = Colors.grey; // cancelled
-    }
-
-    return Container(
-      padding: EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-      decoration: BoxDecoration(
-        color: color.shade100,
-        borderRadius: BorderRadius.circular(5),
-      ),
-      child: Text(
-        // 'shipped' -> 'Shipped'
-        status[0].toUpperCase() + status.substring(1),
-        style: TextStyle(fontSize: 12, color: color.shade900, fontWeight: FontWeight.bold),
-      ),
     );
   }
 }

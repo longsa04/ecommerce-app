@@ -107,3 +107,32 @@ String paymentLabel(String method) {
   if (method == 'card') return 'Credit / Debit Card';
   return 'Cash on Delivery';
 }
+
+// =====================================================
+// ADMIN ONLY
+// The database rules (RLS) refuse these for normal customers.
+// =====================================================
+
+// Every order from every customer, newest first.
+Future<List> fetchAllOrders() async {
+  final rows = await _supabase
+      .from('orders')
+      .select('*, order_items(*)')
+      .order('created_at', ascending: false);
+
+  var result = [];
+  for (var row in rows) {
+    result.add(orderFromRow(row));
+  }
+  return result;
+}
+
+// Change the delivery status, e.g. 'pending' -> 'shipped'.
+Future<void> updateOrderStatus(int orderId, String status) async {
+  await _supabase.from('orders').update({'order_status': status}).eq('id', orderId);
+}
+
+// For Cash on Delivery: the admin marks the order paid when cash is received.
+Future<void> markOrderPaid(int orderId) async {
+  await _supabase.from('orders').update({'payment_status': 'paid'}).eq('id', orderId);
+}
