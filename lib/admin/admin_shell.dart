@@ -1,11 +1,11 @@
 import 'package:flutter/material.dart';
-import 'package:su35_ecommerce_app/admin/admin_login_page.dart';
 import 'package:su35_ecommerce_app/admin/categories_page.dart';
 import 'package:su35_ecommerce_app/admin/orders_page.dart';
 import 'package:su35_ecommerce_app/admin/overview_page.dart';
 import 'package:su35_ecommerce_app/admin/products_page.dart';
 import 'package:su35_ecommerce_app/data/app_data.dart';
 import 'package:su35_ecommerce_app/services/auth_service.dart';
+import 'package:su35_ecommerce_app/views/login_page.dart';
 
 // The dashboard frame: top bar + side menu on the left + the selected page.
 class AdminShell extends StatefulWidget {
@@ -33,11 +33,11 @@ class _AdminShellState extends State<AdminShell> {
   }
 
   Future<void> logout() async {
-    await signOut();
+    await signOut(); // also switches back to the phone frame
     if (!mounted) return;
     Navigator.pushAndRemoveUntil(
       context,
-      MaterialPageRoute(builder: (context) => AdminLoginPage()),
+      MaterialPageRoute(builder: (context) => LoginPage()),
       (route) => false,
     );
   }

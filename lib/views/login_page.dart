@@ -1,4 +1,6 @@
 import 'package:flutter/material.dart';
+import 'package:su35_ecommerce_app/admin/admin_shell.dart';
+import 'package:su35_ecommerce_app/data/app_data.dart';
 import 'package:su35_ecommerce_app/services/auth_service.dart';
 import 'package:su35_ecommerce_app/views/main_page.dart';
 import 'package:su35_ecommerce_app/views/signup_page.dart';
@@ -32,8 +34,16 @@ class _LoginPageState extends State<LoginPage> {
     try {
       await signIn(email, password);
       if (!mounted) return;
-      // go to the main app and remove the Login page from history
-      Navigator.pushAndRemoveUntil(context, MaterialPageRoute(builder: (context) => MainPage()), (Route<dynamic> route) => false, );
+
+      // The role from the profiles table decides where we go:
+      // admin -> dashboard (full width), customer -> the shop (phone frame)
+      Widget nextPage = MainPage();
+      if (userRole == 'admin') {
+        adminMode.value = true;
+        nextPage = AdminShell();
+      }
+      // go there and remove the Login page from history
+      Navigator.pushAndRemoveUntil(context, MaterialPageRoute(builder: (context) => nextPage), (Route<dynamic> route) => false, );
     } catch (e) {
       showMessage(authErrorMessage(e));
     }

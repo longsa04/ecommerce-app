@@ -40,6 +40,7 @@ Future<void> signOut() async {
   userName = '';
   userEmail = '';
   userRole = 'customer';
+  adminMode.value = false; // back to the phone frame
   cartItems.clear();
   favoriteItems.clear();
   orders.clear();
