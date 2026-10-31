@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:su35_ecommerce_app/data/app_data.dart';
 import 'package:su35_ecommerce_app/services/order_service.dart';
 import 'package:su35_ecommerce_app/views/order_success_page.dart';
+import 'package:su35_ecommerce_app/views/payment_page.dart';
 
 class CheckoutPage extends StatefulWidget {
   const CheckoutPage({super.key});
@@ -38,7 +39,7 @@ class _CheckoutPageState extends State<CheckoutPage> {
       isPlacing = true;
     });
     try {
-      // save to the database (card payment with Stripe comes on Day 3)
+      // save to the database first (unpaid), for both COD and card
       final order = await placeOrder(
         name: name,
         phone: phone,
@@ -52,10 +53,15 @@ class _CheckoutPageState extends State<CheckoutPage> {
       cartItems.clear();
 
       if (!mounted) return;
-      // replace checkout with the success page (so Back does not come back here)
+      // Card: go pay with Stripe. COD: done, show the success page.
+      // pushReplacement so Back does not come back to checkout.
+      Widget nextPage = OrderSuccessPage(order: order);
+      if (order['payment'] == 'Credit / Debit Card') {
+        nextPage = PaymentPage(order: order);
+      }
       Navigator.pushReplacement(
         context,
-        MaterialPageRoute(builder: (context) => OrderSuccessPage(order: order)),
+        MaterialPageRoute(builder: (context) => nextPage),
       );
     } catch (e) {
       showMessage('Could not place the order. Please check your internet and try again.');
@@ -178,7 +184,7 @@ class _CheckoutPageState extends State<CheckoutPage> {
                       height: 24,
                       child: CircularProgressIndicator(color: Colors.white, strokeWidth: 3),
                     )
-                  : Text('Place Order',
+                  : Text(payment == 'Credit / Debit Card' ? 'Continue to Payment' : 'Place Order',
                       style: TextStyle(fontSize: 17, color: Colors.white, fontWeight: FontWeight.bold)),
             ),
           ),

@@ -39,6 +39,7 @@ class OrderSuccessPage extends StatelessWidget {
                   buildInfoRow('Order ID', '${order['id']}'),
                   buildInfoRow('Date', '${order['date']}'),
                   buildInfoRow('Payment', '${order['payment']}'),
+                  if (order['paymentStatus'] == 'paid') buildInfoRow('Payment status', 'Paid'),
                   buildInfoRow('Total', formatPrice(order['total'])),
                 ],
               ),

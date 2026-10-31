@@ -1,4 +1,3 @@
-import 'package:flutter/foundation.dart';
 import 'package:su35_ecommerce_app/services/category_service.dart';
 import 'package:su35_ecommerce_app/services/product_service.dart';
 
@@ -13,11 +12,6 @@ import 'package:su35_ecommerce_app/services/product_service.dart';
 String userName = '';
 String userEmail = '';
 String userRole = 'customer'; // 'customer' or 'admin'
-
-// true while the admin dashboard is open: the app then uses the full
-// browser width instead of the phone frame (see main.dart).
-// ValueNotifier = a value that tells the screen to redraw when it changes.
-final adminMode = ValueNotifier<bool>(false);
 
 // ---------- CATEGORIES AND PRODUCTS ---------
 // These now come from the Supabase database (see lib/services/).

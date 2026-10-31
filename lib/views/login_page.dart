@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:su35_ecommerce_app/admin/admin_shell.dart';
 import 'package:su35_ecommerce_app/data/app_data.dart';
@@ -35,11 +36,19 @@ class _LoginPageState extends State<LoginPage> {
       await signIn(email, password);
       if (!mounted) return;
 
-      // The role from the profiles table decides where we go:
-      // admin -> dashboard (full width), customer -> the shop (phone frame)
+      // The role from the profiles table decides where we go.
+      // kIsWeb is true when the app runs in a browser (Chrome / Edge).
       Widget nextPage = MainPage();
       if (userRole == 'admin') {
-        adminMode.value = true;
+        if (!kIsWeb) {
+          // The phone app is for customers only. Admins manage the shop on the web.
+          await signOut();
+          showMessage('Admin accounts use the web dashboard. Please open it in a browser.');
+          setState(() {
+            isLoading = false;
+          });
+          return;
+        }
         nextPage = AdminShell();
       }
       // go there and remove the Login page from history

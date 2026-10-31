@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:su35_ecommerce_app/data/app_data.dart';
 import 'package:su35_ecommerce_app/services/order_service.dart';
+import 'package:su35_ecommerce_app/views/payment_page.dart';
 import 'package:su35_ecommerce_app/widgets/status_badge.dart';
 
 // StatefulWidget because the orders are loaded from the database.
@@ -146,6 +147,28 @@ class _MyOrdersPageState extends State<MyOrdersPage> {
                       style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: Colors.red)),
                 ],
               ),
+
+              // ---------- PAY NOW (unpaid card orders only) ----------
+              if (order['payment'] == 'Credit / Debit Card' &&
+                  order['paymentStatus'] == 'unpaid' &&
+                  order['status'] != 'cancelled')
+                Padding(
+                  padding: EdgeInsets.only(top: 10),
+                  child: SizedBox(
+                    width: double.infinity,
+                    child: ElevatedButton.icon(
+                      onPressed: () async {
+                        await Navigator.push(
+                          context,
+                          MaterialPageRoute(builder: (context) => PaymentPage(order: order)),
+                        );
+                        loadOrders(); // show the new status when we come back
+                      },
+                      icon: Icon(Icons.credit_card),
+                      label: Text('Pay now'),
+                    ),
+                  ),
+                ),
             ],
           ),
         );

@@ -6,10 +6,10 @@ Project Plan and Business Analysis Document
 |---|---|
 | Project | 2YN Specter - Mobile E-commerce App with Admin Dashboard |
 | Course | Mobile Application - Final Project (Year 4, Semester 1) |
-| Document version | 1.0 |
-| Date | 28 October 2026 |
+| Document version | 1.1 |
+| Date | 28 October 2026 (updated 30 October 2026) |
 | Time available | 3 working days |
-| Status | Planning |
+| Status | Day 1 and Day 2 done. Day 3 (Stripe) in progress - see Section 19.1 |
 
 ---
 
@@ -255,7 +255,19 @@ The role is stored in the `profiles` table (`role` column = `customer` or `admin
 | C. Admin screens hidden inside the phone app | None | Works, but a desk-style dashboard on a laptop looks far better in a demo |
 | D. Use Supabase Table Editor as the "admin" | None | Not a real product, weak for grading |
 
-**How option A works:** the same Flutter project gets a second starting file, `lib/main_admin.dart`. You run the customer app on the phone/emulator with `flutter run`, and the admin dashboard in Chrome with `flutter run -d chrome -t lib/main_admin.dart`. Both share the same Supabase connection code.
+**How option A works (updated):** there is only **one** starting file, `lib/main.dart`. After login, the user's `role` and the platform decide which screens open:
+
+| Where the app runs | Customer logs in | Admin logs in |
+|---|---|---|
+| Android phone | Shop (MainPage) | Logged out again: "Admin accounts use the web dashboard" |
+| Web browser (Chrome) | Shop (MainPage) | Admin Dashboard (AdminShell) |
+
+The check uses Flutter's `kIsWeb` (true in a browser). We dropped the separate `main_admin.dart` because one entry file is simpler and both sides share the same login screen and Supabase connection.
+
+How to run both at the same time (two separate processes, same project):
+- **Customer app:** open the project in **Android Studio**, select the real Android phone (USB debugging on), press Run. Same as `flutter run -d <phone>`.
+- **Admin dashboard:** in **VS Code**, run `flutter run -d chrome`. No `-t` flag is needed because the default `lib/main.dart` is correct.
+- Start one, wait until it is running, then start the other (so they do not run `pub get` at the same moment).
 
 ### 7.3 State management
 
@@ -265,8 +277,8 @@ The current app uses global variables and `setState`. We will **keep this style*
 
 | Layer | Technology |
 |---|---|
-| Customer app | Flutter (Android emulator or phone) |
-| Admin dashboard | Flutter Web (Chrome) |
+| Customer app | Flutter on a real Android phone, run from Android Studio |
+| Admin dashboard | Same Flutter app on the web (Chrome), run from VS Code; admins only |
 | Database | PostgreSQL on Supabase |
 | Authentication | Supabase Auth (email + password) |
 | Image storage | Supabase Storage (bucket `product-images`) |
@@ -338,6 +350,11 @@ Why this design:
 - The Stripe secret key stays in the Edge Function, never in the app.
 - The price comes from the database, so a hacker cannot pay $1 for a $4,999 laptop.
 - Stripe Checkout needs much less Android setup than the in-app payment sheet, and it works in the emulator and in Chrome.
+
+Practical details decided on Day 3:
+- **Stripe stays inside the app (step 4-6):** on the phone the Stripe page is shown in an in-app WebView (`stripe_checkout_page.dart`, package `webview_flutter`), not in Chrome. Stripe's `success_url` / `cancel_url` point to our `payment-done` function; the app watches for that address, closes the Stripe screen by itself, and calls `verify-payment`. The customer then sees either Order Success (Paid) or "Payment Not Successful" with Try again / Pay later. In a web browser (no WebView) Stripe opens in a new tab and the customer taps "Check payment".
+- **Currency:** product prices are in US dollars, so the Checkout Session charges in `usd`. The Stripe sandbox account is registered in Singapore (balance shown in SGD); Stripe converts automatically, and in Test Mode no real money moves.
+- **Secret key location:** `STRIPE_SECRET_KEY` is stored in Supabase > Edge Functions > Secrets. It never appears in `lib/`, in git, or in chat.
 
 Optional upgrade if time remains: a Stripe **webhook** (Stripe calls our Edge Function automatically when payment succeeds), so the order is marked Paid even if the customer closes the app before step 6.
 
@@ -800,9 +817,9 @@ su35_ecommerce_app_v1/
     functions/
       create-checkout/index.ts  Stripe: create payment page
       verify-payment/index.ts   Stripe: confirm payment
+      payment-done/index.ts     "Go back to the app" message after the Stripe page
   lib/
-    main.dart                   customer app start
-    main_admin.dart             admin dashboard start (NEW)
+    main.dart                   the only start file (phone = shop, web + admin = dashboard)
     core/
       supabase_config.dart      project URL + anon key (public)
       app_icons.dart            text name -> Flutter icon map
@@ -815,13 +832,15 @@ su35_ecommerce_app_v1/
       order_service.dart
       payment_service.dart
       storage_service.dart
-    views/                      customer screens (existing + signup)
+    views/                      customer screens (existing + signup + payment_page)
     widgets/
       product_card.dart
       product_image.dart        network-or-asset image (NEW)
+      status_badge.dart         coloured order/payment status label (NEW)
     admin/                      admin dashboard screens (NEW)
-      admin_login_page.dart
+                                (no separate admin login: the shared login_page.dart routes admins here)
       admin_shell.dart          side menu layout
+      admin_widgets.dart        shared dashboard widgets
       overview_page.dart
       categories_page.dart
       products_page.dart
@@ -871,7 +890,7 @@ Who does what:
 
 | # | Task | Time | Output |
 |---|---|---|---|
-| 2.1 | `main_admin.dart`, Admin Login with role check, `admin_shell.dart` side menu | 1 h | Dashboard opens in Chrome, non-admin blocked |
+| 2.1 | Role check in `main.dart` / `login_page.dart` (admin + web = dashboard), `admin_shell.dart` side menu | 1 h | Dashboard opens in Chrome, admin blocked on phone |
 | 2.2 | Categories page: list, add, edit, hide, delete | 1.5 h | FR-CAT done |
 | 2.3 | Products page: table, search, filter | 1 h | FR-PRD-01..03 |
 | 2.4 | Product form with image upload to Storage | 2 h | FR-PRD-04..09 |
@@ -895,6 +914,21 @@ Who does what:
 | 3.8 | Optional: Stripe webhook, stock check, overview chart | if time | C items |
 
 **Checkpoint Day 3:** full demo script runs from start to finish twice without errors. Backup video recorded.
+
+### 19.1 Current status and Day 3 step by step (updated 30 October 2026)
+
+Done: everything in Day 1 and Day 2. Remaining: Stripe (3.1 - 3.4), then testing and demo prep (3.5 - 3.7).
+
+| Step | Who | What | Done when |
+|---|---|---|---|
+| A | You | Fix git on the new laptop (`git config --global --add safe.directory ...`) and commit | Done |
+| B | You | Stripe sandbox: copy the **secret** key (`sk_test_...`) | Done |
+| C | You | Supabase > Edge Functions > Secrets: add `STRIPE_SECRET_KEY` | Done (30 Oct) |
+| D | Claude | Write `create-checkout`, `verify-payment` and `payment-done` (in `supabase/functions/`) | Done |
+| E | You | Supabase > Edge Functions > Deploy new function > Via Editor: paste each file, turn **Verify JWT OFF**, deploy | All three show in the list |
+| F | Claude | Add `url_launcher`, `payment_service.dart`, `payment_page.dart`, card flow in checkout, "Pay now" in My Orders | Done, `flutter analyze` clean |
+| G | You | Run on phone (Android Studio) + dashboard (VS Code, Chrome); run tests T-11 to T-14, T-17 | Order shows Paid in dashboard and Stripe |
+| H | Both | Full test plan, clean demo data, rehearse, record backup video | Checkpoint passes |
 
 ### Cut list if you fall behind (cut from the top)
 
@@ -935,7 +969,7 @@ Never cut: database, admin product add with image, orders saved and status updat
 
 ## 21. Demo Script for the Lecturer (about 7 minutes)
 
-Setup before the demo: laptop with Chrome (dashboard) on one side, Android emulator or phone (mirrored) on the other side. Both logged in. Supabase project opened once in the morning (free projects pause after a period of no activity). Backup video ready.
+Setup before the demo: laptop with Chrome (dashboard, started from VS Code) on one side, the real Android phone (started from Android Studio, screen mirrored) on the other side. Both logged in. Supabase project opened once in the morning (free projects pause after a period of no activity). Backup video ready.
 
 | Time | Show | Say (key message) |
 |---|---|---|

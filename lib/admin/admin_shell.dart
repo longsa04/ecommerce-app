@@ -33,7 +33,7 @@ class _AdminShellState extends State<AdminShell> {
   }
 
   Future<void> logout() async {
-    await signOut(); // also switches back to the phone frame
+    await signOut();
     if (!mounted) return;
     Navigator.pushAndRemoveUntil(
       context,

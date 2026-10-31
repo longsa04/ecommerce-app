@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:su35_ecommerce_app/admin/admin_shell.dart';
 import 'package:su35_ecommerce_app/core/supabase_config.dart';
@@ -5,12 +6,12 @@ import 'package:su35_ecommerce_app/data/app_data.dart';
 import 'package:su35_ecommerce_app/services/auth_service.dart';
 import 'package:su35_ecommerce_app/views/login_page.dart';
 import 'package:su35_ecommerce_app/views/main_page.dart';
-import 'package:su35_ecommerce_app/widgets/phone_frame.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
-// ONE app for everyone:
-//   customer login -> the shop (inside a phone frame on a laptop browser)
-//   admin login    -> the admin dashboard (full browser width)
+// ONE app, two ways to use it:
+//   phone (Android)  -> customers only: the shop
+//   web (Chrome/Edge) -> admin login opens the admin dashboard
+//                        (a customer login on the web opens the shop)
 
 // main is async because we must connect to Supabase before the app starts.
 Future<void> main() async {
@@ -27,8 +28,11 @@ Future<void> main() async {
     } catch (e) {
       // no internet: the email from the saved session is still shown
     }
+    // An admin session on the phone is not allowed: log out (see login_page.dart)
+    if (userRole == 'admin' && !kIsWeb) {
+      await signOut();
+    }
   }
-  adminMode.value = isLoggedIn() && userRole == 'admin';
 
   runApp(const MyApp());
 }
@@ -53,14 +57,6 @@ class MyApp extends StatelessWidget {
         scaffoldBackgroundColor: Colors.grey.shade50,
         appBarTheme: AppBarTheme(backgroundColor: Colors.white),
       ),
-      // builder wraps EVERY page. It redraws when adminMode changes:
-      // phone frame for customers, full width for the admin dashboard.
-      builder: (context, child) {
-        return ValueListenableBuilder<bool>(
-          valueListenable: adminMode,
-          builder: (context, isAdmin, _) => PhoneFrame(enabled: !isAdmin, child: child!),
-        );
-      },
       home: firstPage(),
     );
   }
