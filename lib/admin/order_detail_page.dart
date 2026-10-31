@@ -35,7 +35,10 @@ class _OrderDetailPageState extends State<OrderDetailPage> {
       await updateOrderStatus(order['dbId'], selectedStatus);
       order['status'] = selectedStatus;
       changed = true;
-      if (mounted) showSnack(context, 'Status changed to ${capitalize(selectedStatus)}');
+      // the database puts the stock back when an order is cancelled (04_stock.sql)
+      String message = 'Status changed to ${capitalize(selectedStatus)}';
+      if (selectedStatus == 'cancelled') message = 'Order cancelled. Its items are back in stock.';
+      if (mounted) showSnack(context, message);
     } catch (e) {
       if (mounted) showSnack(context, dbErrorMessage(e));
     }

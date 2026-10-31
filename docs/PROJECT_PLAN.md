@@ -6,10 +6,10 @@ Project Plan and Business Analysis Document
 |---|---|
 | Project | 2YN Specter - Mobile E-commerce App with Admin Dashboard |
 | Course | Mobile Application - Final Project (Year 4, Semester 1) |
-| Document version | 1.1 |
-| Date | 28 October 2026 (updated 30 October 2026) |
+| Document version | 1.2 |
+| Date | 28 October 2026 (updated 31 October 2026) |
 | Time available | 3 working days |
-| Status | Day 1 and Day 2 done. Day 3 (Stripe) in progress - see Section 19.1 |
+| Status | All features built, including stock control and the Stripe webhook. Remaining: deploy, full test run, demo prep - see Section 19.1 |
 
 ---
 
@@ -356,7 +356,14 @@ Practical details decided on Day 3:
 - **Currency:** product prices are in US dollars, so the Checkout Session charges in `usd`. The Stripe sandbox account is registered in Singapore (balance shown in SGD); Stripe converts automatically, and in Test Mode no real money moves.
 - **Secret key location:** `STRIPE_SECRET_KEY` is stored in Supabase > Edge Functions > Secrets. It never appears in `lib/`, in git, or in chat.
 
-Optional upgrade if time remains: a Stripe **webhook** (Stripe calls our Edge Function automatically when payment succeeds), so the order is marked Paid even if the customer closes the app before step 6.
+**Stripe webhook (built 31 Oct):** Stripe also calls our `stripe-webhook` Edge Function by itself when a payment succeeds, so the order is marked Paid even if the customer closes the app before step 6. The function only accepts messages signed with the webhook signing secret (`STRIPE_WEBHOOK_SECRET`, `whsec_...`), so nobody can fake a "paid" message. `verify-payment` and the webhook are two safety nets: whichever runs first marks the order paid, the other changes nothing.
+
+```
+Customer pays on Stripe ---> Stripe ---> stripe-webhook  (automatic, server to server)
+          |                                    |
+          v                                    v
+  App calls verify-payment  ------------>  order: paid / processing
+```
 
 ---
 
@@ -385,7 +392,8 @@ Optional upgrade if time remains: a Stripe **webhook** (Stripe calls our Edge Fu
 |                                                                  |
 |  Storage -----> product-images bucket (public read)              |
 |                                                                  |
-|  Edge Functions -> create-checkout, verify-payment               |
+|  Edge Functions -> create-checkout, verify-payment,              |
+|                    payment-done, stripe-webhook                  |
 |                    (hold the Stripe SECRET key)                  |
 +--------------------------------+--------------------------------+
                                  |
@@ -393,6 +401,7 @@ Optional upgrade if time remains: a Stripe **webhook** (Stripe calls our Edge Fu
                     +-------------------------+
                     |   STRIPE (Test Mode)    |
                     |   Hosted Checkout page  |
+                    |   + webhook to Supabase |
                     +-------------------------+
 ```
 
@@ -543,6 +552,21 @@ The service layer will convert database rows back into the same map keys the scr
  pending or processing --(admin or failed payment)--> cancelled
 ```
 
+### 10.5 Stock rules (`supabase/04_stock.sql`)
+
+| When | What the database does |
+|---|---|
+| Customer places an order | `place_order()` saves the order **and** all its items in one transaction. Each item checks the stock and lowers it. |
+| An item has too little stock | The whole order is refused with a clear message ("Only 2 left of ..."). Nothing is saved, no half-finished order. |
+| Two customers buy the last item at the same moment | The product row is locked (`for update`) while it is checked, so only one of them gets it. |
+| Product is hidden | The order is refused ("... is no longer available"). |
+| Admin sets an order to `cancelled` | Its items go back into stock automatically. |
+| Admin re-opens a cancelled order | The stock is taken again, or the change is refused if there is not enough. |
+
+The app also checks the stock (Out of stock tag, + button stops at the stock), but that is only for a nicer experience. The database is the real guard, because the app can be modified.
+
+Note: an unpaid card order keeps its stock reserved. If the customer never pays, the admin cancels it and the stock comes back.
+
 ---
 
 ## 11. Security Rules (RLS) in Plain Language
@@ -550,13 +574,15 @@ The service layer will convert database rows back into the same map keys the scr
 | Table | Read | Create | Update | Delete |
 |---|---|---|---|---|
 | categories | Everyone (active only in app) | Admin | Admin | Admin |
-| products | Everyone (active only in app) | Admin | Admin | Admin |
+| products | Everyone (active only in app) | Admin | Admin (stock also changed by the order triggers) | Admin |
 | profiles | Own row; admin reads all | Automatic on sign up | Own name only; admin all | No one |
 | orders | Own orders; admin reads all | Logged-in customer, for themself | Admin only (status). Payment status only by Edge Function | No one |
 | order_items | Items of own orders; admin all | Logged-in customer, for own order | No one | No one |
 | Storage `product-images` | Everyone | Admin | Admin | Admin |
 
 The Edge Functions use the secret service role key, which bypasses RLS. That is why only they can mark an order as `paid`. A customer cannot fake a payment from the app.
+
+Orders are created through the database function `place_order()` (only logged-in users may call it). It runs as the customer, so all the rules above still apply. The stock is lowered by a trigger inside the database, so a customer can never change stock directly.
 
 ---
 
@@ -572,7 +598,7 @@ Priority: **M** = Must have (needed for the demo), **S** = Should have, **C** = 
 | FR-AUTH-02 | Customer can log in and log out | M |
 | FR-AUTH-03 | App remembers the login after restart | S |
 | FR-AUTH-04 | Admin dashboard only allows users whose role is `admin` | M |
-| FR-AUTH-05 | A non-admin who logs in to the dashboard sees "Access denied" | M |
+| FR-AUTH-05 | A non-admin who logs in on the web never reaches the dashboard: they get the shop (MainPage). An admin who logs in on the phone is logged out with "Admin accounts use the web dashboard". (Changed from "Access denied" because there is now one shared login, Section 7.2.) | M |
 
 ### 12.2 Admin - Overview
 
@@ -629,7 +655,8 @@ Priority: **M** = Must have (needed for the demo), **S** = Should have, **C** = 
 | FR-APP-07 | Card payment opens Stripe Checkout and marks the order Paid on success | M |
 | FR-APP-08 | My Orders lists the customer's own orders with live status from the database | M |
 | FR-APP-09 | Profile shows the real name and email of the logged-in user | S |
-| FR-APP-10 | Cannot add more than the available stock to cart | C |
+| FR-APP-10 | Cannot add more than the available stock to cart. Out of stock products show a tag and cannot be bought. Stock goes down when an order is placed and back up when the admin cancels it | C (done) |
+| FR-APP-11 | A card payment is marked Paid even if the customer closes the app on the Stripe page (Stripe webhook) | C (done) |
 
 ---
 
@@ -686,6 +713,17 @@ As a customer, I want to pay cash on delivery.
 As a customer, I want to see all my past orders and their status.
 - Given I have placed orders, when I open My Orders, then I only see my own orders, newest first, with status.
 
+**US-09 Stock (Customer and Admin)**
+As a shop owner, I want the app to stop selling what I do not have, so that I never accept an order I cannot deliver.
+- Given a product has stock 0, when a customer opens it, then it shows "Out of stock" and cannot be added to the cart.
+- Given a product has stock 3, when the customer tries to add a 4th, then they see "Only 3 in stock" and the cart stays at 3.
+- Given another customer bought the last items first, when I place my order, then I see "Only N left of ..." and nothing is saved.
+- Given an order is placed, then the stock in the dashboard goes down; when the admin cancels the order, the stock goes back up.
+
+**US-10 Payment safety net (Customer)**
+As a customer, I want my payment to count even if I close the app on the Stripe page.
+- Given I paid on Stripe and closed the app before returning, when the admin opens Orders, then my order is already Paid (set by the Stripe webhook).
+
 ---
 
 ## 15. Business Process Workflows
@@ -714,17 +752,18 @@ Admin                        Dashboard                      Supabase
 ```
 1. Customer logs in
 2. Browses Home / Products (data from database)
-3. Opens product detail, taps Add to Cart (cart stays on phone)
+3. Opens product detail, taps Add to Cart (cart stays on phone, limited to the stock)
 4. Opens Cart, taps Checkout
 5. Fills name, phone, address
-6. Chooses payment:
+6. Database checks the stock (place_order):
+     not enough -> "Only N left of ...", nothing saved, cart kept
+     enough     -> order + items saved, stock lowered (payment unpaid, status pending)
+7. Chooses payment:
      a) Cash on Delivery
-          -> order + items saved (payment unpaid, status pending)
           -> Order Success page
      b) Card (Stripe)
-          -> order + items saved (payment unpaid, status pending)
           -> Stripe Checkout opens
-          -> success: verify -> payment paid, status processing -> Order Success
+          -> success: verify (or webhook) -> payment paid, status processing -> Order Success
           -> cancel:  order stays unpaid -> message "Payment not completed"
 7. Cart is cleared after the order is saved
 8. Customer can see the order in My Orders
@@ -814,10 +853,12 @@ su35_ecommerce_app_v1/
     01_schema.sql               tables, trigger for profiles
     02_policies.sql             RLS rules and storage rules
     03_seed.sql                 7 categories + 38 products
+    04_stock.sql                place_order(), stock check + decrease, restock on cancel
     functions/
       create-checkout/index.ts  Stripe: create payment page
       verify-payment/index.ts   Stripe: confirm payment
       payment-done/index.ts     "Go back to the app" message after the Stripe page
+      stripe-webhook/index.ts   Stripe calls this by itself when a payment succeeds
   lib/
     main.dart                   the only start file (phone = shop, web + admin = dashboard)
     core/
@@ -917,7 +958,7 @@ Who does what:
 
 ### 19.1 Current status and Day 3 step by step (updated 30 October 2026)
 
-Done: everything in Day 1 and Day 2. Remaining: Stripe (3.1 - 3.4), then testing and demo prep (3.5 - 3.7).
+Done: everything in Day 1, Day 2 and the Stripe card payment. On 31 October the two remaining "Could have" items were also built: stock control (FR-APP-10) and the Stripe webhook (FR-APP-11). Remaining: run the new SQL, deploy the webhook, full test run, demo prep.
 
 | Step | Who | What | Done when |
 |---|---|---|---|
@@ -925,19 +966,23 @@ Done: everything in Day 1 and Day 2. Remaining: Stripe (3.1 - 3.4), then testing
 | B | You | Stripe sandbox: copy the **secret** key (`sk_test_...`) | Done |
 | C | You | Supabase > Edge Functions > Secrets: add `STRIPE_SECRET_KEY` | Done (30 Oct) |
 | D | Claude | Write `create-checkout`, `verify-payment` and `payment-done` (in `supabase/functions/`) | Done |
-| E | You | Supabase > Edge Functions > Deploy new function > Via Editor: paste each file, turn **Verify JWT OFF**, deploy | All three show in the list |
+| E | You | Supabase > Edge Functions > Deploy new function > Via Editor: paste each file, turn **Verify JWT OFF**, deploy | Done |
 | F | Claude | Add `url_launcher`, `payment_service.dart`, `payment_page.dart`, card flow in checkout, "Pay now" in My Orders | Done, `flutter analyze` clean |
-| G | You | Run on phone (Android Studio) + dashboard (VS Code, Chrome); run tests T-11 to T-14, T-17 | Order shows Paid in dashboard and Stripe |
-| H | Both | Full test plan, clean demo data, rehearse, record backup video | Checkpoint passes |
+| G | You | Run on phone + dashboard; card payment tested | Done (31 Oct) |
+| I | Claude | Stock control: `04_stock.sql`, stock in product card / detail / cart, error messages at checkout, restock on cancel | Done, `flutter analyze` clean, SQL tested on a local PostgreSQL (16 checks passed) |
+| J | Claude | `stripe-webhook` Edge Function with Stripe signature check | Done, signature check tested (6 checks passed) |
+| K | You | Supabase > SQL Editor: paste and run `supabase/04_stock.sql` (once) | "Success. No rows returned" |
+| L | You | Deploy `stripe-webhook` (Verify JWT **OFF**). Stripe > Developers > Webhooks > Add endpoint: URL `https://<project>.supabase.co/functions/v1/stripe-webhook`, events `checkout.session.completed` and `checkout.session.async_payment_succeeded`. Copy the **Signing secret** (`whsec_...`) into Supabase secret `STRIPE_WEBHOOK_SECRET` | Stripe shows the endpoint; a test payment shows "200 OK" under the endpoint's events |
+| H | Both | Full test plan (Section 20, incl. T-18 to T-23), clean demo data, rehearse, record backup video | Checkpoint passes |
 
 ### Cut list if you fall behind (cut from the top)
 
-1. Overview chart / latest orders (C)
-2. Stock limit in cart (C)
-3. Stripe webhook (C)
-4. Category delete protection (S) - use hide instead
-5. Product search and filter (S)
-6. Remember login after restart (S)
+1. Overview chart / latest orders (C) - built
+2. Stock limit in cart (C) - built
+3. Stripe webhook (C) - built
+4. Category delete protection (S) - built
+5. Product search and filter (S) - built
+6. Remember login after restart (S) - built
 
 Never cut: database, admin product add with image, orders saved and status updated, Stripe test payment.
 
@@ -951,7 +996,7 @@ Never cut: database, admin product add with image, orders saved and status updat
 | T-02 | Wrong password | Log in with wrong password | Error message, stays on login |
 | T-03 | Products load | Open Home and Products | 38 seeded products and 7 categories appear |
 | T-04 | Offline | Turn off Wi-Fi, open app | Error message with Retry, no crash |
-| T-05 | Admin access | Log in to dashboard as customer | "Access denied" |
+| T-05 | Admin access | (a) Log in on the web (Chrome) as a customer. (b) Log in on the phone as admin | (a) Shop opens, never the dashboard. (b) Logged out with "Admin accounts use the web dashboard" |
 | T-06 | Add category | Add "Gaming Chair" | Appears in dashboard and on phone Home |
 | T-07 | Add product with image | Add product, upload image | Appears on phone with image |
 | T-08 | Validation | Save product with empty name / price -5 | Error shown, nothing saved |
@@ -964,6 +1009,12 @@ Never cut: database, admin product add with image, orders saved and status updat
 | T-15 | Status update | Admin sets Shipped | Customer sees Shipped |
 | T-16 | Privacy | Customer B opens My Orders | Does not see Customer A's orders |
 | T-17 | Security | Search the Flutter code for `sk_test` | Not found anywhere in `lib/` |
+| T-18 | Out of stock | Admin sets a product's stock to 0, phone refreshes | Card shows "Out of stock" tag; detail shows "Out of Stock" grey button; cannot add to cart |
+| T-19 | Stock limit | Product with stock 3: add 3, then press + again (detail and cart) | Message "Only 3 in stock", quantity stays 3 |
+| T-20 | Stock goes down | Note a product's stock in the dashboard, order 2 of it on the phone | Dashboard stock is 2 lower |
+| T-21 | Sold while in cart | Put 2 in the cart, then admin sets stock to 1, then Place Order | "Only 1 left of ... Please lower the quantity", no order saved, cart shows the warning |
+| T-22 | Cancel restocks | Admin sets that order to Cancelled | Message "Its items are back in stock"; dashboard stock back up by 2 |
+| T-23 | Webhook | Pay by card, then close the app on the Stripe success page (before it returns) | Order already Paid / Processing in the dashboard; Stripe > Webhooks shows the event with 200 OK |
 
 ---
 
@@ -995,6 +1046,8 @@ Likely lecturer questions and short answers:
 | Why Stripe and not Bakong? | Bakong API access was still pending. Stripe Test Mode let me build and prove the payment flow. The payment code is isolated in `payment_service.dart` and the Edge Functions, so Bakong can replace it later. |
 | What happens if the product price changes after an order? | `order_items` stores the name and price at the time of the order, so history is correct. |
 | Why hide instead of delete products? | Old orders reference the product. Hiding keeps history safe. |
+| What if two people buy the last item at the same time? | The database locks the product row while it checks the stock, so only one order gets it. The other customer sees "Out of stock" and nothing is saved for them. |
+| What if the customer closes the app right after paying? | Stripe calls our `stripe-webhook` function directly, so the order is still marked Paid. The webhook checks Stripe's signature, so it cannot be faked. |
 
 ---
 

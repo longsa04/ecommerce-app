@@ -61,6 +61,8 @@ class _DetailPageState extends State<DetailPage> {
                 SizedBox(height: 10),
                 Text(formatPrice(product['price']),
                     style: TextStyle(fontSize: 24, fontWeight: FontWeight.bold, color: Colors.red)),
+                SizedBox(height: 8),
+                buildStockLabel(product['stock'] ?? 0),
 
                 SizedBox(height: 20),
 
@@ -130,9 +132,13 @@ class _DetailPageState extends State<DetailPage> {
                 icon: Icon(Icons.remove_circle_outline),
               ),
               Text('$qty', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
-              // plus button
+              // plus button: not more than what is left in stock
               IconButton(
                 onPressed: () {
+                  if (qty >= canStillAdd(product)) {
+                    showStockMessage(product);
+                    return;
+                  }
                   setState(() {
                     qty++;
                   });
@@ -140,10 +146,14 @@ class _DetailPageState extends State<DetailPage> {
                 icon: Icon(Icons.add_circle_outline),
               ),
               SizedBox(width: 10),
-              // add to cart button
+              // add to cart button (grey when nothing is left to add)
               Expanded(
                 child: GestureDetector(
                   onTap: () {
+                    if (qty > canStillAdd(product)) {
+                      showStockMessage(product);
+                      return;
+                    }
                     addToCart(product, qty);
                     ScaffoldMessenger.of(context).showSnackBar(
                       SnackBar(
@@ -159,10 +169,10 @@ class _DetailPageState extends State<DetailPage> {
                     height: 50,
                     alignment: Alignment.center,
                     decoration: BoxDecoration(
-                      color: Colors.red,
+                      color: canStillAdd(product) > 0 ? Colors.red : Colors.grey,
                       borderRadius: BorderRadius.circular(8),
                     ),
-                    child: Text('Add to Cart',
+                    child: Text((product['stock'] ?? 0) == 0 ? 'Out of Stock' : 'Add to Cart',
                         style: TextStyle(fontSize: 17, color: Colors.white, fontWeight: FontWeight.bold)),
                   ),
                 ),
@@ -171,6 +181,36 @@ class _DetailPageState extends State<DetailPage> {
           ),
         ),
       ),
+    );
+  }
+
+  // "In stock", "Only 3 left" or "Out of stock"
+  Widget buildStockLabel(int stock) {
+    String text = 'In stock ($stock)';
+    Color color = Colors.green;
+    if (stock == 0) {
+      text = 'Out of stock';
+      color = Colors.grey;
+    } else if (stock <= 3) {
+      text = 'Only $stock left';
+      color = Colors.orange;
+    }
+    return Row(
+      children: [
+        Icon(Icons.inventory_2_outlined, size: 18, color: color),
+        SizedBox(width: 6),
+        Text(text, style: TextStyle(fontSize: 15, color: color, fontWeight: FontWeight.w600)),
+      ],
+    );
+  }
+
+  void showStockMessage(dynamic product) {
+    String text = 'Sorry, ${product['name']} is out of stock';
+    if ((product['stock'] ?? 0) > 0) {
+      text = 'Only ${product['stock']} in stock (${qtyInCart(product)} already in your cart)';
+    }
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text(text), duration: Duration(seconds: 2)),
     );
   }
 }

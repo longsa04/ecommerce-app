@@ -25,6 +25,19 @@ Future<void> loadShopData() async {
   final results = await Future.wait([fetchCategories(), fetchProducts()]);
   listCategory = results[0];
   products = results[1];
+  refreshCartProducts();
+}
+
+// Products in the cart are copies from the last load.
+// Swap them for the fresh ones, so the cart knows the newest stock and price.
+void refreshCartProducts() {
+  for (var item in cartItems) {
+    for (var product in products) {
+      if (product['id'] == item['product']['id']) {
+        item['product'] = product;
+      }
+    }
+  }
 }
 
 // ---------- CART, FAVORITE, ORDERS ---------
@@ -67,6 +80,21 @@ void addToCart(dynamic product, int qty) {
     }
   }
   cartItems.add({'product': product, 'qty': qty});
+}
+
+// How many of this product are already in the cart
+int qtyInCart(dynamic product) {
+  for (var item in cartItems) {
+    if (item['product']['id'] == product['id']) return item['qty'];
+  }
+  return 0;
+}
+
+// How many more of this product the customer may still add.
+// The database checks the stock again when the order is placed.
+int canStillAdd(dynamic product) {
+  int stock = product['stock'] ?? 0;
+  return stock - qtyInCart(product);
 }
 
 // Total price of everything in the cart

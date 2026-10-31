@@ -11,7 +11,8 @@ SupabaseClient get _supabase => Supabase.instance.client;
 // We only send product id + qty for each item. The database itself
 // copies the real name and price and calculates the total
 // (see the triggers in supabase/01_schema.sql), so the phone
-// cannot change the price.
+// cannot change the price. It also checks and lowers the stock
+// (see supabase/04_stock.sql).
 Future<Map> placeOrder({
   required String name,
   required String phone,
@@ -19,31 +20,26 @@ Future<Map> placeOrder({
   required String paymentMethod, // 'cod' or 'card'
   required List cart,
 }) async {
-  // 1. Save the order row. user_id is filled by the database (auth.uid()).
-  final order = await _supabase
-      .from('orders')
-      .insert({
-        'customer_name': name,
-        'phone': phone,
-        'address': address,
-        'payment_method': paymentMethod,
-      })
-      .select('id')
-      .single();
-  final orderId = order['id'];
-
-  // 2. Save all items in one request.
   var items = [];
   for (var item in cart) {
     items.add({
-      'order_id': orderId,
       'product_id': item['product']['id'],
       'qty': item['qty'],
     });
   }
-  await _supabase.from('order_items').insert(items);
 
-  // 3. Read the order back, now with the total the database calculated.
+  // 1. Save the order AND its items in one step (database function place_order).
+  //    If one item is out of stock, nothing is saved at all.
+  //    user_id is filled by the database (auth.uid()).
+  final orderId = await _supabase.rpc('place_order', params: {
+    'p_name': name,
+    'p_phone': phone,
+    'p_address': address,
+    'p_payment_method': paymentMethod,
+    'p_items': items,
+  });
+
+  // 2. Read the order back, now with the total the database calculated.
   final row = await _supabase
       .from('orders')
       .select('*, order_items(*)')
@@ -100,6 +96,13 @@ Map orderFromRow(Map row) {
 String formatDate(String isoDate) {
   DateTime d = DateTime.parse(isoDate).toLocal();
   return '${d.day}/${d.month}/${d.year} ${d.hour}:${d.minute.toString().padLeft(2, '0')}';
+}
+
+// Turn order errors into a short message a customer understands.
+// P0001 = a message raised by our own database code, e.g. "Only 2 left of ..."
+String orderErrorMessage(Object error) {
+  if (error is PostgrestException && error.code == 'P0001') return error.message;
+  return 'Could not place the order. Please check your internet and try again.';
 }
 
 // 'cod' -> 'Cash on Delivery'

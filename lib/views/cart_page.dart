@@ -109,6 +109,16 @@ class _CartPageState extends State<CartPage> {
                         ),
                         IconButton(
                           onPressed: () {
+                            // not more than the stock
+                            if (canStillAdd(product) <= 0) {
+                              ScaffoldMessenger.of(context).showSnackBar(
+                                SnackBar(
+                                  content: Text('Only ${product['stock']} in stock'),
+                                  duration: Duration(seconds: 2),
+                                ),
+                              );
+                              return;
+                            }
                             setState(() {
                               item['qty']++;
                             });
@@ -117,6 +127,14 @@ class _CartPageState extends State<CartPage> {
                         ),
                       ],
                     ),
+                    // stock went down after this was added (another customer bought it)
+                    if (item['qty'] > (product['stock'] ?? 0))
+                      Text(
+                        (product['stock'] ?? 0) == 0
+                            ? 'Out of stock - please remove'
+                            : 'Only ${product['stock']} left - please lower the quantity',
+                        style: TextStyle(fontSize: 12, color: Colors.orange.shade800),
+                      ),
                   ],
                 ),
               ),

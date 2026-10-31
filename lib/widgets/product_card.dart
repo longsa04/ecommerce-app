@@ -14,6 +14,8 @@ class ProductCard extends StatelessWidget {
 
   const ProductCard({super.key, required this.product, required this.onChanged});
 
+  bool get isSoldOut => (product['stock'] ?? 0) == 0;
+
   @override
   Widget build(BuildContext context) {
     return GestureDetector(
@@ -50,6 +52,20 @@ class ProductCard extends StatelessWidget {
                   padding: EdgeInsets.all(8),
                   child: ProductImage('${product['image']}'),
                 ),
+                if (isSoldOut)
+                  Positioned(
+                    left: 8,
+                    top: 8,
+                    child: Container(
+                      padding: EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                      decoration: BoxDecoration(
+                        color: Colors.black54,
+                        borderRadius: BorderRadius.circular(6),
+                      ),
+                      child: Text('Out of stock',
+                          style: TextStyle(fontSize: 11, color: Colors.white, fontWeight: FontWeight.bold)),
+                    ),
+                  ),
                 Positioned(
                   right: 8,
                   top: 8,
@@ -106,6 +122,16 @@ class ProductCard extends StatelessWidget {
                         ),
                         GestureDetector(
                           onTap: () {
+                            // no more left in stock for this customer
+                            if (canStillAdd(product) <= 0) {
+                              String text = isSoldOut
+                                  ? 'Sorry, ${product['name']} is out of stock'
+                                  : 'Only ${product['stock']} in stock, all already in your cart';
+                              ScaffoldMessenger.of(context).showSnackBar(
+                                SnackBar(content: Text(text), duration: Duration(seconds: 2)),
+                              );
+                              return;
+                            }
                             addToCart(product, 1);
                             onChanged();
                             ScaffoldMessenger.of(context).showSnackBar(
@@ -118,7 +144,7 @@ class ProductCard extends StatelessWidget {
                           child: Container(
                             padding: EdgeInsets.all(6),
                             decoration: BoxDecoration(
-                              color: Colors.red,
+                              color: isSoldOut ? Colors.grey : Colors.red,
                               borderRadius: BorderRadius.circular(6),
                             ),
                             child: Icon(Icons.add_shopping_cart, color: Colors.white, size: 20),

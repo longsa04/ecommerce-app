@@ -51,6 +51,8 @@ class _CheckoutPageState extends State<CheckoutPage> {
       // only clear the cart AFTER the order is safely saved
       orders.insert(0, order);
       cartItems.clear();
+      // the stock just went down: reload it in the background
+      loadShopData().catchError((_) {});
 
       if (!mounted) return;
       // Card: go pay with Stripe. COD: done, show the success page.
@@ -64,7 +66,14 @@ class _CheckoutPageState extends State<CheckoutPage> {
         MaterialPageRoute(builder: (context) => nextPage),
       );
     } catch (e) {
-      showMessage('Could not place the order. Please check your internet and try again.');
+      // e.g. "Only 2 left of ASUS ROG ..." - nothing was saved, the cart stays
+      showMessage(orderErrorMessage(e));
+      // get the newest stock, so the cart and product pages show it
+      try {
+        await loadShopData();
+      } catch (_) {
+        // offline: the message above is enough
+      }
       if (!mounted) return;
       setState(() {
         isPlacing = false;
