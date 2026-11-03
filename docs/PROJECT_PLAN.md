@@ -6,10 +6,10 @@ Project Plan and Business Analysis Document
 |---|---|
 | Project | 2YN Specter - Mobile E-commerce App with Admin Dashboard |
 | Course | Mobile Application - Final Project (Year 4, Semester 1) |
-| Document version | 1.3 |
-| Date | 28 October 2026 (updated 3 November 2026) |
+| Document version | 1.4 |
+| Date | 28 October 2026 (updated 3 November 2026, evening) |
 | Time available | 3 working days |
-| Status | All features built, including stock control, the Stripe webhook, live updates (Realtime) and the low-stock alert. Remaining: run `05_realtime.sql`, test, demo prep - see Section 19.1 |
+| Status | All features built, plus 7 extras added after the original plan (Section 25). Remaining: run `05_realtime.sql` and `06_customer_cancel.sql`, test, demo prep - see Section 19.1 |
 
 ---
 
@@ -39,6 +39,7 @@ Project Plan and Business Analysis Document
 22. Risks and Mitigations
 23. What You Need to Prepare Before We Start
 24. Glossary
+25. Features Added After the Original Plan
 
 ---
 
@@ -201,9 +202,9 @@ A company (Stripe, Bakong, ABA PayWay, etc.) that takes the customer's money saf
 - Refunds from the dashboard.
 - Push notifications.
 - Discount codes, reviews and ratings.
-- Saving cart and favorites in the database (they stay on the phone for now).
+- Saving cart and favorites in the database. (They are now remembered on the phone itself, per account - see Section 25.6. Syncing them between devices stays future work.)
 - Multiple admin permission levels.
-- Sales charts and reports beyond the simple overview numbers.
+- Sales reports beyond the overview numbers and the 7-day revenue chart (Section 25.5).
 
 Writing an Out of Scope list is normal in Business Analysis. It shows the lecturer you made deliberate decisions, not that you forgot things.
 
@@ -580,7 +581,7 @@ Note: an unpaid card order keeps its stock reserved. If the customer never pays,
 | categories | Everyone (active only in app) | Admin | Admin | Admin |
 | products | Everyone (active only in app) | Admin | Admin (stock also changed by the order triggers) | Admin |
 | profiles | Own row; admin reads all | Automatic on sign up | Own name only; admin all | No one |
-| orders | Own orders; admin reads all | Logged-in customer, for themself | Admin only (status). Payment status only by Edge Function | No one |
+| orders | Own orders; admin reads all | Logged-in customer, for themself (through `place_order()`) | Admin only (status). Customer may only cancel their own pending + unpaid order, through `cancel_my_order()`. Payment status only by Edge Function | No one |
 | order_items | Items of own orders; admin all | Logged-in customer, for own order | No one | No one |
 | Storage `product-images` | Everyone | Admin | Admin | Admin |
 
@@ -614,6 +615,7 @@ Priority: **M** = Must have (needed for the demo), **S** = Should have, **C** = 
 | FR-ADM-04 | Show the 5 latest orders | C |
 | FR-ADM-05 | Low-stock alert: a "Low stock" card with the number of shown products with stock 3 or less, and a "Running low" list. Clicking opens Products filtered to low stock | C (done) |
 | FR-ADM-06 | Overview numbers update live (no Refresh) when orders or stock change | C (done) |
+| FR-ADM-07 | Revenue chart on the Overview: paid revenue per day for the last 7 days, with the 7-day total | C (done) |
 
 ### 12.3 Admin - Categories
 
@@ -665,6 +667,8 @@ Priority: **M** = Must have (needed for the demo), **S** = Should have, **C** = 
 | FR-APP-10 | Cannot add more than the available stock to cart. Out of stock products show a tag and cannot be bought. Stock goes down when an order is placed and back up when the admin cancels it | C (done) |
 | FR-APP-11 | A card payment is marked Paid even if the customer closes the app on the Stripe page (Stripe webhook) | C (done) |
 | FR-APP-12 | My Orders updates live when the admin changes a status, with a message like "Order SP1023 is now Shipped" | C (done) |
+| FR-APP-13 | Cart and favorites are remembered after the app is closed (saved on the phone, per account) | C (done) |
+| FR-APP-14 | Customer can cancel their own order while it is pending and unpaid; the stock goes back automatically | C (done) |
 
 ---
 
@@ -773,8 +777,9 @@ Admin                        Dashboard                      Supabase
           -> Stripe Checkout opens
           -> success: verify (or webhook) -> payment paid, status processing -> Order Success
           -> cancel:  order stays unpaid -> message "Payment not completed"
-7. Cart is cleared after the order is saved
-8. Customer can see the order in My Orders
+7. Cart is cleared after the order is saved (also the copy saved on the phone)
+8. Customer can see the order in My Orders (updates live)
+9. While the order is still pending and unpaid, the customer may cancel it -> stock goes back
 ```
 
 ### 15.3 Workflow C - Order fulfillment (Admin)
@@ -863,6 +868,7 @@ su35_ecommerce_app_v1/
     03_seed.sql                 7 categories + 38 products
     04_stock.sql                place_order(), stock check + decrease, restock on cancel
     05_realtime.sql             switch on Realtime for orders and products
+    06_customer_cancel.sql      cancel_my_order(): customer cancels own pending + unpaid order
     functions/
       create-checkout/index.ts  Stripe: create payment page
       verify-payment/index.ts   Stripe: confirm payment
@@ -882,6 +888,7 @@ su35_ecommerce_app_v1/
       order_service.dart
       payment_service.dart
       realtime_service.dart     live updates: watchTable, watchMyOrders, watchNewOrders
+      local_storage_service.dart  remembers cart + favorites on the phone (shared_preferences)
       storage_service.dart
     views/                      customer screens (existing + signup + payment_page)
     widgets/
@@ -968,7 +975,7 @@ Who does what:
 
 ### 19.1 Current status and Day 3 step by step (updated 30 October 2026)
 
-Done: everything in Day 1, Day 2 and the Stripe card payment. On 31 October the two remaining "Could have" items were also built: stock control (FR-APP-10) and the Stripe webhook (FR-APP-11). On 3 November live updates (Supabase Realtime) and the low-stock alert were added (FR-ADM-05, FR-ADM-06, FR-ORD-05, FR-APP-12). Remaining: run `05_realtime.sql`, full test run, demo prep.
+Done: everything in Day 1, Day 2 and the Stripe card payment. On 31 October the two remaining "Could have" items were also built: stock control (FR-APP-10) and the Stripe webhook (FR-APP-11). On 3 November live updates (Supabase Realtime) and the low-stock alert were added (FR-ADM-05, FR-ADM-06, FR-ORD-05, FR-APP-12). Later on 3 November three optional extras were added: revenue chart (FR-ADM-07), remembered cart (FR-APP-13) and customer cancel (FR-APP-14). All extras are explained in Section 25. Remaining: run `05_realtime.sql` and `06_customer_cancel.sql`, full test run, demo prep.
 
 | Step | Who | What | Done when |
 |---|---|---|---|
@@ -986,7 +993,9 @@ Done: everything in Day 1, Day 2 and the Stripe card payment. On 31 October the 
 | M | Claude | Live updates: `realtime_service.dart`, live Orders / Overview / Products / My Orders, new-order pop-up and badge | Done, `flutter analyze` clean |
 | N | Claude | Low-stock alert: Overview card + "Running low" list, stock badges and "Low stock only" filter in Products | Done, `flutter analyze` clean |
 | O | You | Supabase > SQL Editor: paste and run `supabase/05_realtime.sql` (once). Check: Database > Publications > `supabase_realtime` lists `orders` and `products` | "Success. No rows returned" |
-| H | Both | Full test plan (Section 20, incl. T-18 to T-27), clean demo data, rehearse, record backup video | Checkpoint passes |
+| P | Claude | Revenue chart, remembered cart (`local_storage_service.dart`), customer cancel (`06_customer_cancel.sql`, button in My Orders) | Done, `flutter analyze` clean, cancel SQL tested (9 checks), cart memory tested (3 tests) |
+| Q | You | Supabase > SQL Editor: paste and run `supabase/06_customer_cancel.sql` (once). Then `flutter pub get` (new package `shared_preferences`) and a full restart of the app | "Success. No rows returned" |
+| H | Both | Full test plan (Section 20, incl. T-18 to T-31), clean demo data, rehearse, record backup video | Checkpoint passes |
 
 ### Cut list if you fall behind (cut from the top)
 
@@ -1032,6 +1041,10 @@ Never cut: database, admin product add with image, orders saved and status updat
 | T-25 | Live status | Phone open on My Orders. Admin changes that order to Shipped | Within about 1 second the phone shows Shipped and the message "Order SP... is now Shipped" |
 | T-26 | Live stock | Dashboard open on Products. Order 1 item on the phone | That product's stock goes down by 1 without pressing Refresh |
 | T-27 | Low stock | Admin sets a product's stock to 2 | Overview: Low stock card counts it, "Running low" lists it with an orange "Low (2)" badge. Click the card: Products opens with "Low stock only" on. Stock 0 shows a red "Out (0)" badge |
+| T-28 | Revenue chart | Dashboard on Overview. Pay a card order on the phone (or Mark as paid on a COD order) | Today's bar (strong red, right side) grows by itself and the 7-day total goes up. Days without paid orders show "-" and a thin line |
+| T-29 | Remember cart | Add 2 products to the cart and 1 to favorites. Close the app completely (swipe it away), open it again | Same cart (same quantities) and favorites are back. Log out and in as another customer: their own cart, not the first one |
+| T-30 | Customer cancel | Place a COD order of 2 items, note the stock. In My Orders tap "Cancel order", confirm | Status Cancelled, message "Order ... cancelled", stock back up by 2 in the dashboard (live). The button is not shown for processing, shipped or paid orders |
+| T-31 | Cancel refused | Open My Orders on the phone, then the admin sets that order to Processing, then (before the screen updates) tap Cancel | Message "This order is already processing and cannot be cancelled."; status shows Processing |
 
 ---
 
@@ -1050,7 +1063,7 @@ Setup before the demo: laptop with Chrome (dashboard, started from VS Code) on o
 | 4:30 | Stripe page: pay with 4242 card, return to app | "The price is calculated on the server, so the customer cannot change it." |
 | 5:15 | Dashboard (untouched): the "New order" pop-up has already appeared, order shows Paid, stock went down. Change status to Shipped | "Nobody pressed Refresh. The database pushes changes to the dashboard live with Supabase Realtime." |
 | 5:45 | Phone: My Orders switches to Shipped by itself, with a message | "Customer and admin are always in sync, in real time." |
-| 6:00 | Dashboard Overview: Low stock card and Running low list | "The owner sees at once which products need new stock." |
+| 6:00 | Dashboard Overview: revenue chart (today's bar just grew), Low stock card and Running low list | "The owner sees today's sales and which products need new stock at a glance." |
 | 6:15 | Supabase Table Editor and Stripe dashboard (quick) | "Here is the real data and the real test payment." |
 | 6:45 | Future work slide | "Next: Bakong KHQR for the Cambodian market, push notifications, sales reports." |
 
@@ -1065,6 +1078,8 @@ Likely lecturer questions and short answers:
 | What happens if the product price changes after an order? | `order_items` stores the name and price at the time of the order, so history is correct. |
 | Why hide instead of delete products? | Old orders reference the product. Hiding keeps history safe. |
 | What if two people buy the last item at the same time? | The database locks the product row while it checks the stock, so only one order gets it. The other customer sees "Out of stock" and nothing is saved for them. |
+| Can a customer cancel an order they already paid? | No. The database function `cancel_my_order()` only allows pending and unpaid orders of that customer. A paid order needs a refund, so only the shop can cancel it. |
+| Where is the cart saved? | On the phone (shared_preferences), one copy per account. Only product ids and quantities are saved; price and stock are always loaded fresh from the database, so an old saved price can never be used. |
 | How does the dashboard update without refresh? | Supabase Realtime: the database sends every change of the `orders` and `products` tables to the open apps over a WebSocket. It follows the same RLS rules, so a customer only receives their own orders. |
 | What if the customer closes the app right after paying? | Stripe calls our `stripe-webhook` function directly, so the order is still marked Paid. The webhook checks Stripe's signature, so it cannot be faked. |
 
@@ -1121,3 +1136,93 @@ Likely lecturer questions and short answers:
 | Service role key | Secret Supabase key that bypasses RLS; server only |
 | Test Mode | Stripe sandbox using fake cards and no real money |
 | Webhook | A URL that another service (Stripe) calls automatically when something happens |
+| Realtime | Supabase feature that pushes database changes to open apps the moment they happen |
+| RPC / database function | A function stored in the database that the app calls by name (`place_order`, `cancel_my_order`) |
+| Trigger | Database code that runs by itself when a row is inserted or updated (e.g. lowering stock) |
+| shared_preferences | Flutter package that saves small data on the phone itself |
+
+---
+
+## 25. Features Added After the Original Plan
+
+The original plan (Sections 1-24) was completed on Day 3. These seven extras were added afterwards, between 31 October and 3 November 2026. Each one is small, builds on what was already there, and is protected by the database, not only by the app.
+
+### 25.1 Stock control (31 Oct)
+
+| | |
+|---|---|
+| What the user sees | "In stock (8)" / "Only 2 left" / "Out of stock" on the product page; an "Out of stock" tag on product cards; the + button stops at the stock; checkout shows "Only N left of ..." if someone else bought it first |
+| How it works | The app calls the database function `place_order()`, which saves the order and its items in **one transaction**. A trigger on each item locks the product row, checks the stock and lowers it. If any item is short, the whole order is refused and nothing is saved. When an order is cancelled, another trigger puts the stock back |
+| Files | `supabase/04_stock.sql`, `lib/services/order_service.dart`, `lib/data/app_data.dart` (`canStillAdd`, `qtyInCart`), `detail_page.dart`, `product_card.dart`, `cart_page.dart`, `checkout_page.dart` |
+| Tests | T-18 to T-22. SQL tested on a local PostgreSQL: 16 checks passed |
+
+### 25.2 Stripe webhook (31 Oct)
+
+| | |
+|---|---|
+| What the user sees | Nothing new - the order is Paid even if the customer closes the app on the Stripe page |
+| How it works | Stripe calls the Edge Function `stripe-webhook` directly after a payment. It only accepts messages signed with `STRIPE_WEBHOOK_SECRET` (HMAC-SHA256 signature, at most 5 minutes old), so a fake "paid" message is refused. It works together with `verify-payment`: whichever runs first marks the order paid |
+| Files | `supabase/functions/stripe-webhook/index.ts` |
+| Setup | Deploy with Verify JWT OFF. Stripe > Developers > Webhooks > endpoint `.../functions/v1/stripe-webhook`, events `checkout.session.completed` and `checkout.session.async_payment_succeeded`. Signing secret into the Supabase secret `STRIPE_WEBHOOK_SECRET` |
+| Tests | T-23. Signature check tested: 6 checks passed |
+
+### 25.3 Live updates with Supabase Realtime (3 Nov)
+
+| | |
+|---|---|
+| What the user sees | Dashboard: green pop-up "New order SP... from ..." on any page, red count badge on Orders, and Orders / Overview / Products update by themselves. Phone: My Orders changes by itself with "Order SP... is now Shipped" or "Payment received for order SP..." |
+| How it works | `05_realtime.sql` adds `orders` and `products` to the `supabase_realtime` publication. Pages subscribe with `watchTable()` and reload quietly (no spinner) when a change arrives. One order causes several events, so events within 0.5 s are grouped into one reload. Realtime follows the RLS rules: a customer only receives their own orders |
+| Files | `supabase/05_realtime.sql`, `lib/services/realtime_service.dart`, `admin_shell.dart`, `orders_page.dart`, `overview_page.dart`, `products_page.dart`, `my_orders_page.dart` |
+| Tests | T-24 to T-26 |
+
+### 25.4 Low-stock alert (3 Nov)
+
+| | |
+|---|---|
+| What the user sees | Overview: a "Low stock" card with a count and a "Running low" list (picture, category, badge). Products: orange "Low (2)" / red "Out (0)" badges and a "Low stock only" filter. Clicking the card opens Products with the filter on |
+| How it works | One shared limit, `lowStockLimit = 3` in `app_data.dart`, also used by the phone's "Only N left". Hidden products are not counted |
+| Files | `lib/data/app_data.dart`, `lib/admin/admin_widgets.dart` (`buildStockBadge`, `isLowStock`), `overview_page.dart`, `products_page.dart`, `admin_shell.dart` |
+| Tests | T-27 |
+
+### 25.5 Revenue chart (3 Nov)
+
+| | |
+|---|---|
+| What the user sees | Overview: a bar chart "Revenue - last 7 days" with the 7-day total. Today's bar is strong red; each bar shows a short amount ($850, $5.0k), the weekday and the date |
+| How it works | Paid orders are grouped by their order date (in the device's time zone). Built from plain Flutter `AnimatedContainer`s, so no chart package is needed. When a payment arrives live, today's bar grows smoothly |
+| Files | `lib/admin/overview_page.dart` (`revenueLast7Days`, `buildRevenueChart`), `order_service.dart` (`createdAt`) |
+| Tests | T-28 |
+
+### 25.6 Remember the cart after restart (3 Nov)
+
+| | |
+|---|---|
+| What the user sees | Cart and favorites are still there after closing and reopening the app. Each account on the same phone has its own |
+| How it works | After every change (add, +, -, remove, heart, order placed) the app saves only product ids and quantities with `shared_preferences`. At the next app start or login, once the products are loaded, they are put back using the **fresh** products, so price and stock are always current; hidden products are left out. Saves run one after another, so the newest cart always wins. On logout the saved copy stays and comes back at the next login |
+| Files | `lib/services/local_storage_service.dart`, `lib/data/app_data.dart` (`saveCartAndFavorites`, `restoreCartAndFavorites`, `refreshCartProducts`), `auth_service.dart`, `cart_page.dart`, `checkout_page.dart`, `pubspec.yaml` (`shared_preferences`) |
+| Tests | T-29. Unit-tested: restore with fresh stock, separate carts per account, 20 quick changes in a row, broken saved data (3 tests passed) |
+
+### 25.7 Customer cancels their own order (3 Nov)
+
+| | |
+|---|---|
+| What the user sees | My Orders: a red "Cancel order" button on orders that are pending and not paid, with an "Are you sure?" dialog |
+| How it works | Customers may not update orders (RLS). The database function `cancel_my_order()` checks that the order belongs to the caller, is not paid and is still pending, then sets it to `cancelled`, which fires the restock trigger from 25.1. Paid orders need a refund, so only the shop can cancel those. The admin sees the cancel live |
+| Files | `supabase/06_customer_cancel.sql`, `lib/services/order_service.dart` (`cancelMyOrder`), `lib/views/my_orders_page.dart` |
+| Tests | T-30, T-31. SQL tested: 9 checks passed (owner only, not anonymous, not paid, not processing, no double restock) |
+
+### 25.8 Full setup checklist (new Supabase project from zero)
+
+1. SQL Editor, in this order: `01_schema.sql`, `02_policies.sql`, `03_seed.sql`, `04_stock.sql`, `05_realtime.sql`, `06_customer_cancel.sql`. Files 04-06 are safe to run again.
+2. Auth settings: turn off "Confirm email". Make your account `admin` in `profiles`.
+3. Edge Functions (all with Verify JWT **OFF**): `create-checkout`, `verify-payment`, `payment-done`, `stripe-webhook`.
+4. Edge Function secrets: `STRIPE_SECRET_KEY` (`sk_test_...`) and `STRIPE_WEBHOOK_SECRET` (`whsec_...`).
+5. Stripe webhook endpoint as in 25.2.
+6. App: `flutter pub get`, then run on the phone (Android Studio) and in Chrome (`flutter run -d chrome`).
+
+### 25.9 Known limits (honest answers for the lecturer)
+
+- An unpaid card order keeps its stock reserved until it is paid or cancelled (by the customer or the admin).
+- If a customer cancels a card order and then still pays on an old Stripe page they kept open, the order shows Cancelled + Paid, and the admin refunds it in Stripe. Normal use cannot reach this, because the app closes the Stripe screen and hides "Pay now" for cancelled orders.
+- The cart is remembered per phone, not synced between devices.
+- The revenue chart groups by order date, not by payment date.

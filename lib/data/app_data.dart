@@ -1,14 +1,17 @@
 import 'package:su35_ecommerce_app/services/category_service.dart';
+import 'package:su35_ecommerce_app/services/local_storage_service.dart';
 import 'package:su35_ecommerce_app/services/product_service.dart';
 
 // =====================================================
 // 2YN Specter - shared app data.
 // Products and categories are loaded from Supabase.
-// Cart, favorites and orders still live on the phone for now.
+// Cart and favorites live on the phone and are saved there,
+// so they survive closing the app (see local_storage_service.dart).
 // =====================================================
 
 // ---------- USER ---------
 // Filled from the profiles table after login (see auth_service.dart).
+String userId = ''; // the account's id, used to save this user's cart on the phone
 String userName = '';
 String userEmail = '';
 String userRole = 'customer'; // 'customer' or 'admin'
@@ -26,17 +29,73 @@ Future<void> loadShopData() async {
   listCategory = results[0];
   products = results[1];
   refreshCartProducts();
+
+  // First load after opening the app or logging in:
+  // put back the cart and favorites saved last time.
+  if (!savedCartRestored) {
+    savedCartRestored = true;
+    await restoreCartAndFavorites();
+  }
 }
 
-// Products in the cart are copies from the last load.
-// Swap them for the fresh ones, so the cart knows the newest stock and price.
+// Find a product in the loaded list by its id (null if hidden or deleted)
+dynamic findProduct(dynamic id) {
+  for (var product in products) {
+    if (product['id'] == id) return product;
+  }
+  return null;
+}
+
+// Products in the cart and favorites are copies from the last load.
+// Swap them for the fresh ones, so they show the newest stock and price.
 void refreshCartProducts() {
   for (var item in cartItems) {
-    for (var product in products) {
-      if (product['id'] == item['product']['id']) {
-        item['product'] = product;
+    final fresh = findProduct(item['product']['id']);
+    if (fresh != null) item['product'] = fresh;
+  }
+  for (int i = 0; i < favoriteItems.length; i++) {
+    final fresh = findProduct(favoriteItems[i]['id']);
+    if (fresh != null) favoriteItems[i] = fresh;
+  }
+}
+
+// ---------- REMEMBER CART AND FAVORITES ---------
+// Saved on the phone (see local_storage_service.dart), one copy per account.
+bool savedCartRestored = false; // set back to false on logout
+
+// Save the cart and favorites. Call this after every change.
+// Runs in the background: the page does not wait for it.
+void saveCartAndFavorites() {
+  if (userId.isEmpty) return;
+  var cart = [];
+  for (var item in cartItems) {
+    cart.add({'id': item['product']['id'], 'qty': item['qty']});
+  }
+  var favoriteIds = [];
+  for (var product in favoriteItems) {
+    favoriteIds.add(product['id']);
+  }
+  saveCartAndFavoriteIds(userId, cart, favoriteIds).catchError((_) {});
+}
+
+// Put back what was saved. Products that were hidden or deleted
+// in the meantime are left out.
+Future<void> restoreCartAndFavorites() async {
+  if (userId.isEmpty) return;
+  try {
+    final saved = await loadCartAndFavoriteIds(userId);
+    for (var item in saved['cart']) {
+      final product = findProduct(item['id']);
+      if (product != null && qtyInCart(product) == 0) {
+        cartItems.add({'product': product, 'qty': item['qty']});
       }
     }
+    for (var id in saved['favorites']) {
+      final product = findProduct(id);
+      if (product != null && !isFavorite(product)) favoriteItems.add(product);
+    }
+  } catch (e) {
+    // saved data could not be read: just start with an empty cart
   }
 }
 
@@ -69,6 +128,7 @@ void toggleFavorite(dynamic product) {
   } else {
     favoriteItems.add(product);
   }
+  saveCartAndFavorites();
 }
 
 // Add a product to the cart. If it is already there, just increase qty.
@@ -76,10 +136,12 @@ void addToCart(dynamic product, int qty) {
   for (var item in cartItems) {
     if (item['product']['id'] == product['id']) {
       item['qty'] = item['qty'] + qty;
+      saveCartAndFavorites();
       return;
     }
   }
   cartItems.add({'product': product, 'qty': qty});
+  saveCartAndFavorites();
 }
 
 // Stock at or below this number counts as "low stock"

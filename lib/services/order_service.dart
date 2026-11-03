@@ -66,6 +66,13 @@ Future<List> fetchMyOrders() async {
   return result;
 }
 
+// Customer cancels their own order. The database only allows this for a
+// pending, unpaid order of this customer, and then puts the stock back
+// (see supabase/06_customer_cancel.sql). dbId = the order's database number.
+Future<void> cancelMyOrder(int dbId) async {
+  await _supabase.rpc('cancel_my_order', params: {'p_order_id': dbId});
+}
+
 // Turn one database row into the map shape the screens use.
 Map orderFromRow(Map row) {
   var items = [];
@@ -81,6 +88,7 @@ Map orderFromRow(Map row) {
     'dbId': row['id'], // database number, used by the admin later
     'id': row['order_code'], // e.g. SP1001, shown to the customer
     'date': formatDate(row['created_at']),
+    'createdAt': DateTime.parse(row['created_at']).toLocal(), // for the revenue chart
     'items': items,
     'total': (row['total'] as num).toDouble(),
     'name': row['customer_name'],
@@ -102,7 +110,7 @@ String formatDate(String isoDate) {
 // P0001 = a message raised by our own database code, e.g. "Only 2 left of ..."
 String orderErrorMessage(Object error) {
   if (error is PostgrestException && error.code == 'P0001') return error.message;
-  return 'Could not place the order. Please check your internet and try again.';
+  return 'Something went wrong. Please check your internet and try again.';
 }
 
 // 'cod' -> 'Cash on Delivery'

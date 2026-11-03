@@ -48,6 +48,47 @@ class _MyOrdersPageState extends State<MyOrdersPage> {
     });
   }
 
+  // Ask "Are you sure?", then cancel. The database puts the stock back.
+  Future<void> cancelOrder(Map order) async {
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: Text('Cancel order ${order['id']}?'),
+        content: Text('The order will be cancelled. This cannot be undone.'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext, false),
+            child: Text('Keep order'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext, true),
+            child: Text('Cancel order', style: TextStyle(color: Colors.red)),
+          ),
+        ],
+      ),
+    );
+    if (ok != true) return;
+
+    try {
+      await cancelMyOrder(order['dbId']);
+      // show it at once (the live update then finds nothing new to announce)
+      setState(() {
+        order['status'] = 'cancelled';
+      });
+      showMessage('Order ${order['id']} cancelled');
+      // the stock went back up: refresh the shop in the background
+      loadShopData().catchError((_) {});
+    } catch (e) {
+      showMessage(orderErrorMessage(e));
+      loadOrders(); // e.g. the admin just started it: show the real status
+    }
+  }
+
+  void showMessage(String text) {
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(text)));
+  }
+
   // Live update: reload, then tell the customer what changed,
   // e.g. "Order SP1023 is now Shipped".
   Future<void> reloadAndTell() async {
@@ -210,6 +251,24 @@ class _MyOrdersPageState extends State<MyOrdersPage> {
                       },
                       icon: Icon(Icons.credit_card),
                       label: Text('Pay now'),
+                    ),
+                  ),
+                ),
+
+              // ---------- CANCEL (only while pending and not paid) ----------
+              if (order['status'] == 'pending' && order['paymentStatus'] != 'paid')
+                Padding(
+                  padding: EdgeInsets.only(top: 8),
+                  child: SizedBox(
+                    width: double.infinity,
+                    child: OutlinedButton.icon(
+                      style: OutlinedButton.styleFrom(
+                        foregroundColor: Colors.red,
+                        side: BorderSide(color: Colors.red.shade200),
+                      ),
+                      onPressed: () => cancelOrder(order),
+                      icon: Icon(Icons.cancel_outlined),
+                      label: Text('Cancel order'),
                     ),
                   ),
                 ),

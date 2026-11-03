@@ -89,6 +89,25 @@ class _OverviewPageState extends State<OverviewPage> {
     return total;
   }
 
+  // Paid money per day for the last 7 days, oldest first (for the chart).
+  // Each item: {'day': DateTime (midnight), 'amount': 1234.0}
+  List revenueLast7Days() {
+    final now = DateTime.now();
+    var days = [];
+    for (int i = 6; i >= 0; i--) {
+      days.add({'day': DateTime(now.year, now.month, now.day - i), 'amount': 0.0});
+    }
+    for (var order in allOrders) {
+      if (order['paymentStatus'] != 'paid') continue;
+      final created = order['createdAt'] as DateTime;
+      final orderDay = DateTime(created.year, created.month, created.day);
+      for (var day in days) {
+        if (day['day'] == orderDay) day['amount'] = day['amount'] + order['total'];
+      }
+    }
+    return days;
+  }
+
   // Products shown in the app with stock at or below lowStockLimit, lowest first
   List lowStockProducts() {
     var result = [];
@@ -147,6 +166,9 @@ class _OverviewPageState extends State<OverviewPage> {
         ),
         SizedBox(height: 15),
 
+        // ---------- REVENUE CHART ----------
+        buildRevenueChart(),
+
         // ---------- LOW STOCK ALERT (only when something is running low) ----------
         if (lowStock.isNotEmpty) buildLowStockCard(lowStock),
 
@@ -191,6 +213,84 @@ class _OverviewPageState extends State<OverviewPage> {
         SizedBox(height: 20),
       ],
     );
+  }
+
+  // Bar chart: one bar per day, the tallest day fills the height.
+  // Built from plain Containers, so no chart package is needed.
+  // AnimatedContainer: when a payment arrives (live update), the bar grows smoothly.
+  Widget buildRevenueChart() {
+    final days = revenueLast7Days();
+    const weekdays = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+    const maxBarHeight = 130.0;
+
+    double highest = 0;
+    double weekTotal = 0;
+    for (var day in days) {
+      if (day['amount'] > highest) highest = day['amount'];
+      weekTotal = weekTotal + day['amount'];
+    }
+
+    return buildCard(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Icon(Icons.bar_chart, color: Colors.red),
+              SizedBox(width: 8),
+              Text('Revenue - last 7 days', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
+              Spacer(),
+              Text(formatPrice(weekTotal),
+                  style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: Colors.green.shade700)),
+            ],
+          ),
+          Text('Paid orders, by order date', style: TextStyle(color: Colors.grey.shade700)),
+          SizedBox(height: 15),
+          SizedBox(
+            height: 200,
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.end,
+              children: [
+                for (var day in days)
+                  Expanded(
+                    child: Column(
+                      mainAxisAlignment: MainAxisAlignment.end,
+                      children: [
+                        Text(shortMoney(day['amount']),
+                            style: TextStyle(fontSize: 11, fontWeight: FontWeight.w600)),
+                        SizedBox(height: 4),
+                        AnimatedContainer(
+                          duration: Duration(milliseconds: 500),
+                          // empty days get a thin line, so every day is visible
+                          height: highest == 0 ? 2 : (maxBarHeight * day['amount'] / highest).clamp(2.0, maxBarHeight),
+                          margin: EdgeInsets.symmetric(horizontal: 8),
+                          decoration: BoxDecoration(
+                            // today in strong red, other days lighter
+                            color: day == days.last ? Colors.red : Colors.red.shade200,
+                            borderRadius: BorderRadius.vertical(top: Radius.circular(6)),
+                          ),
+                        ),
+                        SizedBox(height: 6),
+                        Text(weekdays[(day['day'] as DateTime).weekday - 1],
+                            style: TextStyle(fontWeight: day == days.last ? FontWeight.bold : null)),
+                        Text('${day['day'].day}/${day['day'].month}',
+                            style: TextStyle(fontSize: 11, color: Colors.grey.shade600)),
+                      ],
+                    ),
+                  ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  // Short money for the chart labels: 0 -> '-', 850 -> '$850', 4999 -> '$5.0k'
+  String shortMoney(double amount) {
+    if (amount == 0) return '-';
+    if (amount < 1000) return '\$${amount.round()}';
+    return '\$${(amount / 1000).toStringAsFixed(1)}k';
   }
 
   // Products that need new stock soon. Shows at most 5, the button opens the full list.

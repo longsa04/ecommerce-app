@@ -51,6 +51,7 @@ class _CheckoutPageState extends State<CheckoutPage> {
       // only clear the cart AFTER the order is safely saved
       orders.insert(0, order);
       cartItems.clear();
+      saveCartAndFavorites(); // the saved cart is empty too
       // the stock just went down: reload it in the background
       loadShopData().catchError((_) {});
 

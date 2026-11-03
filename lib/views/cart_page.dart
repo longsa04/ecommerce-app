@@ -97,6 +97,7 @@ class _CartPageState extends State<CartPage> {
                                 cartItems.removeAt(index); // qty 1 -> remove
                               }
                             });
+                            saveCartAndFavorites();
                           },
                           icon: Icon(Icons.remove_circle_outline),
                         ),
@@ -122,6 +123,7 @@ class _CartPageState extends State<CartPage> {
                             setState(() {
                               item['qty']++;
                             });
+                            saveCartAndFavorites();
                           },
                           icon: Icon(Icons.add_circle_outline),
                         ),
@@ -145,6 +147,7 @@ class _CartPageState extends State<CartPage> {
                   setState(() {
                     cartItems.removeAt(index);
                   });
+                  saveCartAndFavorites();
                 },
                 icon: Icon(Icons.delete_outline, color: Colors.red),
               ),

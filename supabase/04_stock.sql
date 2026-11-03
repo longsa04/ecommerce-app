@@ -20,7 +20,7 @@ create or replace function public.place_order(
   p_name           text,
   p_phone          text,
   p_address        text,
-  p_payment_method text,
+  p_payment_method text,  
   p_items          jsonb
 )
 returns bigint
