@@ -4,10 +4,15 @@ import 'package:su35_ecommerce_app/admin/product_form_page.dart';
 import 'package:su35_ecommerce_app/data/app_data.dart';
 import 'package:su35_ecommerce_app/services/category_service.dart';
 import 'package:su35_ecommerce_app/services/product_service.dart';
+import 'package:su35_ecommerce_app/services/realtime_service.dart';
 import 'package:su35_ecommerce_app/widgets/product_image.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
 
 class ProductsPage extends StatefulWidget {
-  const ProductsPage({super.key});
+  // true = open with the "Low stock only" filter on (from the Overview card)
+  final bool lowStockOnly;
+
+  const ProductsPage({super.key, this.lowStockOnly = false});
 
   @override
   State<ProductsPage> createState() => _ProductsPageState();
@@ -21,24 +26,40 @@ class _ProductsPageState extends State<ProductsPage> {
 
   String searchText = '';
   int? filterCategoryId; // null = all categories
+  bool lowStockOnly = false;
+
+  late RealtimeChannel liveProducts;
 
   @override
   void initState() {
     super.initState();
+    lowStockOnly = widget.lowStockOnly;
     loadProducts();
+    // stock changes when customers order: update the table live
+    liveProducts = watchTable('admin-products', 'products', () => loadProducts(quiet: true));
   }
 
-  Future<void> loadProducts() async {
-    setState(() {
-      isLoading = true;
-      errorMessage = '';
-    });
+  @override
+  void dispose() {
+    stopWatching(liveProducts);
+    super.dispose();
+  }
+
+  // quiet = live update in the background: no spinner, keep what is on screen
+  Future<void> loadProducts({bool quiet = false}) async {
+    if (!quiet) {
+      setState(() {
+        isLoading = true;
+        errorMessage = '';
+      });
+    }
     try {
       final results = await Future.wait([fetchAllProductsAdmin(), fetchAllCategoriesAdmin()]);
       allProducts = results[0];
       categories = results[1];
     } catch (e) {
-      errorMessage = dbErrorMessage(e);
+      // a failed background update keeps the old table on screen
+      if (!quiet) errorMessage = dbErrorMessage(e);
     }
     if (!mounted) return;
     setState(() {
@@ -46,7 +67,7 @@ class _ProductsPageState extends State<ProductsPage> {
     });
   }
 
-  // Products that match the search box AND the category dropdown
+  // Products that match the search box, the category dropdown AND the low stock switch
   List filteredProducts() {
     var result = [];
     for (var product in allProducts) {
@@ -54,7 +75,8 @@ class _ProductsPageState extends State<ProductsPage> {
           .toLowerCase()
           .contains(searchText.toLowerCase());
       bool matchCategory = filterCategoryId == null || product['category_id'] == filterCategoryId;
-      if (matchSearch && matchCategory) result.add(product);
+      bool matchStock = !lowStockOnly || isLowStock(product);
+      if (matchSearch && matchCategory && matchStock) result.add(product);
     }
     return result;
   }
@@ -171,6 +193,19 @@ class _ProductsPageState extends State<ProductsPage> {
               },
             ),
           ),
+          FilterChip(
+            label: Text('Low stock only ($lowStockLimit or less)'),
+            avatar: Icon(Icons.warning_amber, color: lowStockOnly ? Colors.white : Colors.orange, size: 18),
+            selected: lowStockOnly,
+            selectedColor: Colors.orange,
+            showCheckmark: false,
+            labelStyle: TextStyle(color: lowStockOnly ? Colors.white : Colors.black),
+            onSelected: (value) {
+              setState(() {
+                lowStockOnly = value;
+              });
+            },
+          ),
           Text('${filteredProducts().length} products', style: TextStyle(color: Colors.grey.shade700)),
         ],
       ),
@@ -222,8 +257,7 @@ class _ProductsPageState extends State<ProductsPage> {
               )),
               DataCell(Text('${product['categories']?['name'] ?? '-'}')),
               DataCell(Text(formatPrice((product['price'] as num).toDouble()))),
-              DataCell(Text('${product['stock']}',
-                  style: TextStyle(color: product['stock'] == 0 ? Colors.red : null))),
+              DataCell(buildStockBadge(product['stock'])),
               DataCell(buildYesNo(product['is_popular'])),
               DataCell(buildYesNo(product['is_new'])),
               DataCell(Switch(

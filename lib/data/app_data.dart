@@ -82,6 +82,10 @@ void addToCart(dynamic product, int qty) {
   cartItems.add({'product': product, 'qty': qty});
 }
 
+// Stock at or below this number counts as "low stock"
+// ("Only 2 left" in the app, alert in the admin dashboard).
+const int lowStockLimit = 3;
+
 // How many of this product are already in the cart
 int qtyInCart(dynamic product) {
   for (var item in cartItems) {

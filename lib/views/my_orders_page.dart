@@ -1,8 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:su35_ecommerce_app/data/app_data.dart';
 import 'package:su35_ecommerce_app/services/order_service.dart';
+import 'package:su35_ecommerce_app/services/realtime_service.dart';
 import 'package:su35_ecommerce_app/views/payment_page.dart';
 import 'package:su35_ecommerce_app/widgets/status_badge.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
 
 // StatefulWidget because the orders are loaded from the database.
 class MyOrdersPage extends StatefulWidget {
@@ -16,10 +18,20 @@ class _MyOrdersPageState extends State<MyOrdersPage> {
   bool isLoading = true;
   String errorMessage = '';
 
+  late RealtimeChannel liveOrders;
+
   @override
   void initState() {
     super.initState();
     loadOrders();
+    // when the admin changes a status, this page updates by itself
+    liveOrders = watchMyOrders(reloadAndTell);
+  }
+
+  @override
+  void dispose() {
+    stopWatching(liveOrders);
+    super.dispose();
   }
 
   // Get this customer's orders from the database.
@@ -34,6 +46,38 @@ class _MyOrdersPageState extends State<MyOrdersPage> {
     setState(() {
       isLoading = false;
     });
+  }
+
+  // Live update: reload, then tell the customer what changed,
+  // e.g. "Order SP1023 is now Shipped".
+  Future<void> reloadAndTell() async {
+    // remember the old status and payment of each order
+    var oldStatus = {};
+    var oldPayment = {};
+    for (var order in orders) {
+      oldStatus[order['id']] = order['status'];
+      oldPayment[order['id']] = order['paymentStatus'];
+    }
+
+    await loadOrders();
+    if (!mounted || errorMessage.isNotEmpty) return;
+
+    for (var order in orders) {
+      final id = order['id'];
+      if (!oldStatus.containsKey(id)) continue; // a brand-new order: nothing to tell
+
+      String text = '';
+      if (order['paymentStatus'] == 'paid' && oldPayment[id] != 'paid') {
+        text = 'Payment received for order $id';
+      } else if (order['status'] != oldStatus[id]) {
+        text = 'Order $id is now ${capitalize(order['status'])}';
+      }
+      if (text.isEmpty) continue;
+
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(text), duration: Duration(seconds: 3)),
+      );
+    }
   }
 
   @override

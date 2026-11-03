@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:su35_ecommerce_app/data/app_data.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 // Small pieces used by every admin page, so we only write them once.
@@ -104,4 +105,25 @@ Future<bool> confirmDialog(BuildContext context, String title, String message, S
     ),
   );
   return result ?? false;
+}
+
+// Stock number in a coloured box: red = out of stock, orange = low stock.
+Widget buildStockBadge(int stock) {
+  if (stock > lowStockLimit) return Text('$stock');
+  MaterialColor color = stock == 0 ? Colors.red : Colors.orange;
+  return Container(
+    padding: EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+    decoration: BoxDecoration(
+      color: color.shade50,
+      borderRadius: BorderRadius.circular(6),
+      border: Border.all(color: color.shade200),
+    ),
+    child: Text(stock == 0 ? 'Out (0)' : 'Low ($stock)',
+        style: TextStyle(color: color.shade800, fontWeight: FontWeight.bold, fontSize: 12)),
+  );
+}
+
+// Is this product shown in the app and running low? (hidden products do not count)
+bool isLowStock(Map product) {
+  return product['is_active'] == true && (product['stock'] as int) <= lowStockLimit;
 }

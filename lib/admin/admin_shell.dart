@@ -5,7 +5,9 @@ import 'package:su35_ecommerce_app/admin/overview_page.dart';
 import 'package:su35_ecommerce_app/admin/products_page.dart';
 import 'package:su35_ecommerce_app/data/app_data.dart';
 import 'package:su35_ecommerce_app/services/auth_service.dart';
+import 'package:su35_ecommerce_app/services/realtime_service.dart';
 import 'package:su35_ecommerce_app/views/login_page.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
 
 // The dashboard frame: top bar + side menu on the left + the selected page.
 class AdminShell extends StatefulWidget {
@@ -17,19 +19,68 @@ class AdminShell extends StatefulWidget {
 
 class _AdminShellState extends State<AdminShell> {
   int index = 0; // which menu item is selected
+  bool lowStockOnly = false; // open Products with the low stock filter on
+  int newOrderCount = 0; // red badge on "Orders" until the admin opens it
+
+  late RealtimeChannel liveNewOrders;
+
+  @override
+  void initState() {
+    super.initState();
+    // whatever page is open: tell the admin when a customer places an order
+    liveNewOrders = watchNewOrders('admin-new-orders', showNewOrder);
+  }
+
+  @override
+  void dispose() {
+    stopWatching(liveNewOrders);
+    super.dispose();
+  }
+
+  void showNewOrder(Map order) {
+    if (!mounted) return;
+    setState(() {
+      if (index != 3) newOrderCount++;
+    });
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        backgroundColor: Colors.green.shade700,
+        duration: Duration(seconds: 5),
+        content: Row(
+          children: [
+            Icon(Icons.notifications_active, color: Colors.white),
+            SizedBox(width: 10),
+            Text('New order ${order['order_code']} from ${order['customer_name']}'),
+          ],
+        ),
+        action: SnackBarAction(label: 'View', textColor: Colors.white, onPressed: () => openPage(3)),
+      ),
+    );
+  }
 
   // Change page from inside a page (e.g. Overview "View all orders")
   void openPage(int newIndex) {
     setState(() {
       index = newIndex;
+      lowStockOnly = false;
+      if (newIndex == 3) newOrderCount = 0;
+    });
+  }
+
+  // Overview "Low stock" card: Products page with only the low stock products
+  void openLowStock() {
+    setState(() {
+      index = 2;
+      lowStockOnly = true;
     });
   }
 
   Widget buildPage() {
     if (index == 1) return CategoriesPage();
-    if (index == 2) return ProductsPage();
+    // the key makes a fresh page when the filter changes
+    if (index == 2) return ProductsPage(key: ValueKey(lowStockOnly), lowStockOnly: lowStockOnly);
     if (index == 3) return OrdersPage();
-    return OverviewPage(onOpenPage: openPage);
+    return OverviewPage(onOpenPage: openPage, onOpenLowStock: openLowStock);
   }
 
   Future<void> logout() async {
@@ -80,7 +131,14 @@ class _AdminShellState extends State<AdminShell> {
               NavigationRailDestination(icon: Icon(Icons.dashboard), label: Text('Overview')),
               NavigationRailDestination(icon: Icon(Icons.category), label: Text('Categories')),
               NavigationRailDestination(icon: Icon(Icons.inventory_2), label: Text('Products')),
-              NavigationRailDestination(icon: Icon(Icons.receipt_long), label: Text('Orders')),
+              NavigationRailDestination(
+                icon: Badge(
+                  isLabelVisible: newOrderCount > 0,
+                  label: Text('$newOrderCount'),
+                  child: Icon(Icons.receipt_long),
+                ),
+                label: Text('Orders'),
+              ),
             ],
           ),
           VerticalDivider(width: 1),

@@ -191,7 +191,7 @@ class _DetailPageState extends State<DetailPage> {
     if (stock == 0) {
       text = 'Out of stock';
       color = Colors.grey;
-    } else if (stock <= 3) {
+    } else if (stock <= lowStockLimit) {
       text = 'Only $stock left';
       color = Colors.orange;
     }

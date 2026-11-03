@@ -4,14 +4,20 @@ import 'package:su35_ecommerce_app/data/app_data.dart';
 import 'package:su35_ecommerce_app/services/category_service.dart';
 import 'package:su35_ecommerce_app/services/order_service.dart';
 import 'package:su35_ecommerce_app/services/product_service.dart';
+import 'package:su35_ecommerce_app/services/realtime_service.dart';
+import 'package:su35_ecommerce_app/widgets/product_image.dart';
 import 'package:su35_ecommerce_app/widgets/status_badge.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
 
 // First page of the dashboard: the shop's numbers at a glance.
 class OverviewPage extends StatefulWidget {
   // lets a card open another menu page (1 = Categories, 2 = Products, 3 = Orders)
   final void Function(int index) onOpenPage;
 
-  const OverviewPage({super.key, required this.onOpenPage});
+  // opens Products with the "Low stock only" filter on
+  final VoidCallback onOpenLowStock;
+
+  const OverviewPage({super.key, required this.onOpenPage, required this.onOpenLowStock});
 
   @override
   State<OverviewPage> createState() => _OverviewPageState();
@@ -21,21 +27,37 @@ class _OverviewPageState extends State<OverviewPage> {
   bool isLoading = true;
   String errorMessage = '';
 
-  int productCount = 0;
+  List allProducts = [];
   int categoryCount = 0;
   List allOrders = [];
+
+  late RealtimeChannel liveOrders;
+  late RealtimeChannel liveProducts;
 
   @override
   void initState() {
     super.initState();
     loadData();
+    // the numbers update by themselves when orders or stock change
+    liveOrders = watchTable('overview-orders', 'orders', () => loadData(quiet: true));
+    liveProducts = watchTable('overview-products', 'products', () => loadData(quiet: true));
   }
 
-  Future<void> loadData() async {
-    setState(() {
-      isLoading = true;
-      errorMessage = '';
-    });
+  @override
+  void dispose() {
+    stopWatching(liveOrders);
+    stopWatching(liveProducts);
+    super.dispose();
+  }
+
+  // quiet = live update in the background: no spinner, keep what is on screen
+  Future<void> loadData({bool quiet = false}) async {
+    if (!quiet) {
+      setState(() {
+        isLoading = true;
+        errorMessage = '';
+      });
+    }
     try {
       // load all three at the same time
       final results = await Future.wait([
@@ -43,11 +65,12 @@ class _OverviewPageState extends State<OverviewPage> {
         fetchAllCategoriesAdmin(),
         fetchAllOrders(),
       ]);
-      productCount = results[0].length;
+      allProducts = results[0];
       categoryCount = results[1].length;
       allOrders = results[2];
     } catch (e) {
-      errorMessage = dbErrorMessage(e);
+      // a failed background update keeps the old numbers on screen
+      if (!quiet) errorMessage = dbErrorMessage(e);
     }
     if (!mounted) return;
     setState(() {
@@ -66,6 +89,16 @@ class _OverviewPageState extends State<OverviewPage> {
     return total;
   }
 
+  // Products shown in the app with stock at or below lowStockLimit, lowest first
+  List lowStockProducts() {
+    var result = [];
+    for (var product in allProducts) {
+      if (isLowStock(product)) result.add(product);
+    }
+    result.sort((a, b) => (a['stock'] as int).compareTo(b['stock'] as int));
+    return result;
+  }
+
   int pendingCount() {
     int count = 0;
     for (var order in allOrders) {
@@ -82,10 +115,11 @@ class _OverviewPageState extends State<OverviewPage> {
 
     // the 5 newest orders (the list is already newest first)
     final latestOrders = allOrders.take(5).toList();
+    final lowStock = lowStockProducts();
 
     return ListView(
       children: [
-        buildPageHeader('Overview', 'Welcome back, $userName', [
+        buildPageHeader('Overview', 'Welcome back, $userName  -  updates live', [
           IconButton(onPressed: loadData, icon: Icon(Icons.refresh), tooltip: 'Refresh'),
         ]),
 
@@ -96,15 +130,25 @@ class _OverviewPageState extends State<OverviewPage> {
             spacing: 15,
             runSpacing: 15,
             children: [
-              buildStatCard('Products', '$productCount', Icons.inventory_2, Colors.red, 2),
-              buildStatCard('Categories', '$categoryCount', Icons.category, Colors.blue, 1),
-              buildStatCard('Orders', '${allOrders.length}', Icons.receipt_long, Colors.purple, 3),
-              buildStatCard('Pending orders', '${pendingCount()}', Icons.hourglass_top, Colors.orange, 3),
-              buildStatCard('Revenue (paid)', formatPrice(revenue()), Icons.payments, Colors.green, 3),
+              buildStatCard('Products', '${allProducts.length}', Icons.inventory_2, Colors.red,
+                  () => widget.onOpenPage(2)),
+              buildStatCard('Categories', '$categoryCount', Icons.category, Colors.blue,
+                  () => widget.onOpenPage(1)),
+              buildStatCard('Orders', '${allOrders.length}', Icons.receipt_long, Colors.purple,
+                  () => widget.onOpenPage(3)),
+              buildStatCard('Pending orders', '${pendingCount()}', Icons.hourglass_top, Colors.orange,
+                  () => widget.onOpenPage(3)),
+              buildStatCard('Revenue (paid)', formatPrice(revenue()), Icons.payments, Colors.green,
+                  () => widget.onOpenPage(3)),
+              buildStatCard('Low stock', '${lowStock.length}', Icons.warning_amber,
+                  lowStock.isEmpty ? Colors.grey : Colors.deepOrange, widget.onOpenLowStock),
             ],
           ),
         ),
         SizedBox(height: 15),
+
+        // ---------- LOW STOCK ALERT (only when something is running low) ----------
+        if (lowStock.isNotEmpty) buildLowStockCard(lowStock),
 
         // ---------- LATEST ORDERS ----------
         buildCard(
@@ -149,10 +193,45 @@ class _OverviewPageState extends State<OverviewPage> {
     );
   }
 
+  // Products that need new stock soon. Shows at most 5, the button opens the full list.
+  Widget buildLowStockCard(List lowStock) {
+    return buildCard(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Icon(Icons.warning_amber, color: Colors.deepOrange),
+              SizedBox(width: 8),
+              Text('Running low (${lowStock.length})',
+                  style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
+              Spacer(),
+              TextButton(
+                onPressed: widget.onOpenLowStock,
+                child: Text('View all', style: TextStyle(color: Colors.red)),
+              ),
+            ],
+          ),
+          Text('Products shown in the app with $lowStockLimit or fewer left. Edit a product to add stock.',
+              style: TextStyle(color: Colors.grey.shade700)),
+          SizedBox(height: 5),
+          for (var product in lowStock.take(5))
+            ListTile(
+              contentPadding: EdgeInsets.zero,
+              leading: ProductImage('${product['image_url'] ?? ''}', width: 40, height: 40),
+              title: Text('${product['name']}', maxLines: 1, overflow: TextOverflow.ellipsis),
+              subtitle: Text('${product['categories']?['name'] ?? '-'}'),
+              trailing: buildStockBadge(product['stock']),
+            ),
+        ],
+      ),
+    );
+  }
+
   // One number card. Clicking it opens the related page.
-  Widget buildStatCard(String label, String value, IconData icon, MaterialColor color, int pageIndex) {
+  Widget buildStatCard(String label, String value, IconData icon, MaterialColor color, VoidCallback onTap) {
     return InkWell(
-      onTap: () => widget.onOpenPage(pageIndex),
+      onTap: onTap,
       borderRadius: BorderRadius.circular(12),
       child: Container(
         width: 210,

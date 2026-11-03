@@ -3,7 +3,9 @@ import 'package:su35_ecommerce_app/admin/admin_widgets.dart';
 import 'package:su35_ecommerce_app/admin/order_detail_page.dart';
 import 'package:su35_ecommerce_app/data/app_data.dart';
 import 'package:su35_ecommerce_app/services/order_service.dart';
+import 'package:su35_ecommerce_app/services/realtime_service.dart';
 import 'package:su35_ecommerce_app/widgets/status_badge.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
 
 class OrdersPage extends StatefulWidget {
   const OrdersPage({super.key});
@@ -18,21 +20,35 @@ class _OrdersPageState extends State<OrdersPage> {
   List allOrders = [];
   String filterStatus = 'all';
 
+  late RealtimeChannel liveOrders;
+
   @override
   void initState() {
     super.initState();
     loadOrders();
+    // new orders and payments appear by themselves, no Refresh needed
+    liveOrders = watchTable('admin-orders', 'orders', () => loadOrders(quiet: true));
   }
 
-  Future<void> loadOrders() async {
-    setState(() {
-      isLoading = true;
-      errorMessage = '';
-    });
+  @override
+  void dispose() {
+    stopWatching(liveOrders);
+    super.dispose();
+  }
+
+  // quiet = live update in the background: no spinner, keep what is on screen
+  Future<void> loadOrders({bool quiet = false}) async {
+    if (!quiet) {
+      setState(() {
+        isLoading = true;
+        errorMessage = '';
+      });
+    }
     try {
       allOrders = await fetchAllOrders();
     } catch (e) {
-      errorMessage = dbErrorMessage(e);
+      // a failed background update keeps the old list on screen
+      if (!quiet) errorMessage = dbErrorMessage(e);
     }
     if (!mounted) return;
     setState(() {
@@ -71,7 +87,7 @@ class _OrdersPageState extends State<OrdersPage> {
   Widget build(BuildContext context) {
     return Column(
       children: [
-        buildPageHeader('Orders', 'Customer orders from the app. Click an order to manage it.', [
+        buildPageHeader('Orders', 'Customer orders from the app, updated live. Click an order to manage it.', [
           IconButton(onPressed: loadOrders, icon: Icon(Icons.refresh), tooltip: 'Refresh'),
         ]),
         Expanded(

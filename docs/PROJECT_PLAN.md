@@ -6,10 +6,10 @@ Project Plan and Business Analysis Document
 |---|---|
 | Project | 2YN Specter - Mobile E-commerce App with Admin Dashboard |
 | Course | Mobile Application - Final Project (Year 4, Semester 1) |
-| Document version | 1.2 |
-| Date | 28 October 2026 (updated 31 October 2026) |
+| Document version | 1.3 |
+| Date | 28 October 2026 (updated 3 November 2026) |
 | Time available | 3 working days |
-| Status | All features built, including stock control and the Stripe webhook. Remaining: deploy, full test run, demo prep - see Section 19.1 |
+| Status | All features built, including stock control, the Stripe webhook, live updates (Realtime) and the low-stock alert. Remaining: run `05_realtime.sql`, test, demo prep - see Section 19.1 |
 
 ---
 
@@ -284,6 +284,7 @@ The current app uses global variables and `setState`. We will **keep this style*
 | Image storage | Supabase Storage (bucket `product-images`) |
 | Backend logic | Supabase Edge Functions (TypeScript, small) |
 | Payment | Stripe Checkout, Test Mode |
+| Live updates | Supabase Realtime (tables `orders` and `products`) |
 | Flutter packages | `supabase_flutter`, `url_launcher`, `image_picker` |
 
 ---
@@ -391,6 +392,9 @@ Customer pays on Stripe ---> Stripe ---> stripe-webhook  (automatic, server to s
 |                 profiles   (protected by RLS rules)              |
 |                                                                  |
 |  Storage -----> product-images bucket (public read)              |
+|                                                                  |
+|  Realtime ----> pushes order and stock changes to the app and    |
+|                 dashboard the moment they happen (follows RLS)   |
 |                                                                  |
 |  Edge Functions -> create-checkout, verify-payment,              |
 |                    payment-done, stripe-webhook                  |
@@ -608,6 +612,8 @@ Priority: **M** = Must have (needed for the demo), **S** = Should have, **C** = 
 | FR-ADM-02 | Show total revenue (sum of paid orders) | S |
 | FR-ADM-03 | Show count of orders waiting (pending) | S |
 | FR-ADM-04 | Show the 5 latest orders | C |
+| FR-ADM-05 | Low-stock alert: a "Low stock" card with the number of shown products with stock 3 or less, and a "Running low" list. Clicking opens Products filtered to low stock | C (done) |
+| FR-ADM-06 | Overview numbers update live (no Refresh) when orders or stock change | C (done) |
 
 ### 12.3 Admin - Categories
 
@@ -641,6 +647,7 @@ Priority: **M** = Must have (needed for the demo), **S** = Should have, **C** = 
 | FR-ORD-02 | Filter orders by order status | S |
 | FR-ORD-03 | View order detail with all items | M |
 | FR-ORD-04 | Change order status (pending, processing, shipped, delivered, cancelled) | M |
+| FR-ORD-05 | New orders and payments appear in the Orders table live. A green pop-up "New order SP... from ..." and a red count badge on the Orders menu tell the admin, on any page | C (done) |
 
 ### 12.6 Customer App
 
@@ -657,6 +664,7 @@ Priority: **M** = Must have (needed for the demo), **S** = Should have, **C** = 
 | FR-APP-09 | Profile shows the real name and email of the logged-in user | S |
 | FR-APP-10 | Cannot add more than the available stock to cart. Out of stock products show a tag and cannot be bought. Stock goes down when an order is placed and back up when the admin cancels it | C (done) |
 | FR-APP-11 | A card payment is marked Paid even if the customer closes the app on the Stripe page (Stripe webhook) | C (done) |
+| FR-APP-12 | My Orders updates live when the admin changes a status, with a message like "Order SP1023 is now Shipped" | C (done) |
 
 ---
 
@@ -854,6 +862,7 @@ su35_ecommerce_app_v1/
     02_policies.sql             RLS rules and storage rules
     03_seed.sql                 7 categories + 38 products
     04_stock.sql                place_order(), stock check + decrease, restock on cancel
+    05_realtime.sql             switch on Realtime for orders and products
     functions/
       create-checkout/index.ts  Stripe: create payment page
       verify-payment/index.ts   Stripe: confirm payment
@@ -872,6 +881,7 @@ su35_ecommerce_app_v1/
       product_service.dart
       order_service.dart
       payment_service.dart
+      realtime_service.dart     live updates: watchTable, watchMyOrders, watchNewOrders
       storage_service.dart
     views/                      customer screens (existing + signup + payment_page)
     widgets/
@@ -958,7 +968,7 @@ Who does what:
 
 ### 19.1 Current status and Day 3 step by step (updated 30 October 2026)
 
-Done: everything in Day 1, Day 2 and the Stripe card payment. On 31 October the two remaining "Could have" items were also built: stock control (FR-APP-10) and the Stripe webhook (FR-APP-11). Remaining: run the new SQL, deploy the webhook, full test run, demo prep.
+Done: everything in Day 1, Day 2 and the Stripe card payment. On 31 October the two remaining "Could have" items were also built: stock control (FR-APP-10) and the Stripe webhook (FR-APP-11). On 3 November live updates (Supabase Realtime) and the low-stock alert were added (FR-ADM-05, FR-ADM-06, FR-ORD-05, FR-APP-12). Remaining: run `05_realtime.sql`, full test run, demo prep.
 
 | Step | Who | What | Done when |
 |---|---|---|---|
@@ -973,7 +983,10 @@ Done: everything in Day 1, Day 2 and the Stripe card payment. On 31 October the 
 | J | Claude | `stripe-webhook` Edge Function with Stripe signature check | Done, signature check tested (6 checks passed) |
 | K | You | Supabase > SQL Editor: paste and run `supabase/04_stock.sql` (once) | "Success. No rows returned" |
 | L | You | Deploy `stripe-webhook` (Verify JWT **OFF**). Stripe > Developers > Webhooks > Add endpoint: URL `https://<project>.supabase.co/functions/v1/stripe-webhook`, events `checkout.session.completed` and `checkout.session.async_payment_succeeded`. Copy the **Signing secret** (`whsec_...`) into Supabase secret `STRIPE_WEBHOOK_SECRET` | Stripe shows the endpoint; a test payment shows "200 OK" under the endpoint's events |
-| H | Both | Full test plan (Section 20, incl. T-18 to T-23), clean demo data, rehearse, record backup video | Checkpoint passes |
+| M | Claude | Live updates: `realtime_service.dart`, live Orders / Overview / Products / My Orders, new-order pop-up and badge | Done, `flutter analyze` clean |
+| N | Claude | Low-stock alert: Overview card + "Running low" list, stock badges and "Low stock only" filter in Products | Done, `flutter analyze` clean |
+| O | You | Supabase > SQL Editor: paste and run `supabase/05_realtime.sql` (once). Check: Database > Publications > `supabase_realtime` lists `orders` and `products` | "Success. No rows returned" |
+| H | Both | Full test plan (Section 20, incl. T-18 to T-27), clean demo data, rehearse, record backup video | Checkpoint passes |
 
 ### Cut list if you fall behind (cut from the top)
 
@@ -1015,6 +1028,10 @@ Never cut: database, admin product add with image, orders saved and status updat
 | T-21 | Sold while in cart | Put 2 in the cart, then admin sets stock to 1, then Place Order | "Only 1 left of ... Please lower the quantity", no order saved, cart shows the warning |
 | T-22 | Cancel restocks | Admin sets that order to Cancelled | Message "Its items are back in stock"; dashboard stock back up by 2 |
 | T-23 | Webhook | Pay by card, then close the app on the Stripe success page (before it returns) | Order already Paid / Processing in the dashboard; Stripe > Webhooks shows the event with 200 OK |
+| T-24 | Live new order | Dashboard open on Overview (do not touch it). Place a COD order on the phone | Within about 1 second: green pop-up "New order SP... from ...", red badge on Orders, Orders and Pending numbers go up, order at the top of Latest orders |
+| T-25 | Live status | Phone open on My Orders. Admin changes that order to Shipped | Within about 1 second the phone shows Shipped and the message "Order SP... is now Shipped" |
+| T-26 | Live stock | Dashboard open on Products. Order 1 item on the phone | That product's stock goes down by 1 without pressing Refresh |
+| T-27 | Low stock | Admin sets a product's stock to 2 | Overview: Low stock card counts it, "Running low" lists it with an orange "Low (2)" badge. Click the card: Products opens with "Low stock only" on. Stock 0 shows a red "Out (0)" badge |
 
 ---
 
@@ -1031,8 +1048,9 @@ Setup before the demo: laptop with Chrome (dashboard, started from VS Code) on o
 | 3:15 | Phone: refresh, new product appears, open it | "No app update was needed. This is the main business value." |
 | 3:45 | Phone: add to cart, checkout, choose Card | "We use Stripe in Test Mode. The app never sees the card number." |
 | 4:30 | Stripe page: pay with 4242 card, return to app | "The price is calculated on the server, so the customer cannot change it." |
-| 5:15 | Dashboard: order shows Paid. Change status to Shipped | "This is the fulfillment workflow." |
-| 5:45 | Phone: My Orders shows Shipped | "Customer and admin are always in sync." |
+| 5:15 | Dashboard (untouched): the "New order" pop-up has already appeared, order shows Paid, stock went down. Change status to Shipped | "Nobody pressed Refresh. The database pushes changes to the dashboard live with Supabase Realtime." |
+| 5:45 | Phone: My Orders switches to Shipped by itself, with a message | "Customer and admin are always in sync, in real time." |
+| 6:00 | Dashboard Overview: Low stock card and Running low list | "The owner sees at once which products need new stock." |
 | 6:15 | Supabase Table Editor and Stripe dashboard (quick) | "Here is the real data and the real test payment." |
 | 6:45 | Future work slide | "Next: Bakong KHQR for the Cambodian market, push notifications, sales reports." |
 
@@ -1047,6 +1065,7 @@ Likely lecturer questions and short answers:
 | What happens if the product price changes after an order? | `order_items` stores the name and price at the time of the order, so history is correct. |
 | Why hide instead of delete products? | Old orders reference the product. Hiding keeps history safe. |
 | What if two people buy the last item at the same time? | The database locks the product row while it checks the stock, so only one order gets it. The other customer sees "Out of stock" and nothing is saved for them. |
+| How does the dashboard update without refresh? | Supabase Realtime: the database sends every change of the `orders` and `products` tables to the open apps over a WebSocket. It follows the same RLS rules, so a customer only receives their own orders. |
 | What if the customer closes the app right after paying? | Stripe calls our `stripe-webhook` function directly, so the order is still marked Paid. The webhook checks Stripe's signature, so it cannot be faked. |
 
 ---
