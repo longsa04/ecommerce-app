@@ -6,17 +6,17 @@ Project Plan and Business Analysis Document
 |---|---|
 | Project | 2YN Specter - Mobile E-commerce App with Admin Dashboard |
 | Course | Mobile Application - Final Project (Year 4, Semester 1) |
-| Document version | 1.4 |
-| Date | 28 October 2026 (updated 3 November 2026, evening) |
+| Document version | 1.5 (final) |
+| Date | 28 October 2026 (final update 3 November 2026) |
 | Time available | 3 working days |
-| Status | All features built, plus 7 extras added after the original plan (Section 25). Remaining: run `05_realtime.sql` and `06_customer_cancel.sql`, test, demo prep - see Section 19.1 |
+| Status | **Complete.** Everything in the plan plus 7 extras (Section 25) is built, tested and pushed to GitHub. Remaining: demo preparation only (Section 19.1, step H) |
 
 ---
 
 ## Table of Contents
 
-1. Executive Summary
-2. Where the Project Is Today (Current State)
+1. Executive Summary (and 1.1 Final Result)
+2. Starting Point (before the project)
 3. Beginner Concepts You Need First
 4. Goals and Objectives
 5. Scope (In Scope / Out of Scope)
@@ -31,8 +31,8 @@ Project Plan and Business Analysis Document
 14. User Stories and Acceptance Criteria
 15. Business Process Workflows
 16. Admin Dashboard Screen Specification
-17. Changes to the Customer App
-18. Folder and File Structure
+17. Changes to the App (file by file)
+18. Folder and File Structure (final)
 19. 3-Day Implementation Plan
 20. Testing Plan
 21. Demo Script for the Lecturer
@@ -55,11 +55,43 @@ This project adds three things:
 
 The key idea for the demo: **the admin changes something on the laptop, and the phone app shows the change.** That proves the two sides are connected through one database.
 
+### 1.1 Final result (3 November 2026)
+
+All three goals are delivered, and seven extras were added on top (Section 25). Every rule that matters (prices, stock, who may see or change what, who may mark an order paid) is enforced **inside the database or on the server**, not only in the app.
+
+| Area | Delivered |
+|---|---|
+| Database | PostgreSQL on Supabase: 5 tables, RLS on every table, triggers for prices, totals and stock, database functions `place_order()` and `cancel_my_order()`, 38 seeded products in 7 categories |
+| Customer app | Real sign up / login, live catalogue with search, stock labels, cart and favorites remembered after restart, Cash on Delivery or Stripe card payment inside the app, My Orders with live status, Pay now and Cancel order |
+| Admin dashboard | Overview (counts, revenue, 7-day revenue chart, latest orders, low-stock alert), Categories, Products with image upload and stock badges, Orders with status changes; all updating live, with a pop-up for each new order |
+| Payment | Stripe Checkout in Test Mode, price calculated on the server, `verify-payment` plus a signed Stripe webhook as a second safety net |
+| Quality | `flutter analyze` clean; SQL tested on a local PostgreSQL (16 stock checks, 9 cancel checks, realtime setup); webhook signature tested (6 checks); cart memory unit-tested (3 tests); manual test plan T-01 to T-31 (Section 20) |
+| Documentation | This plan, a project `README.md` with setup steps, comments in every file |
+
+**Delivery timeline (git history)**
+
+| Commit | What |
+|---|---|
+| `e3efdc8` | Starting point: the app before this project (Section 2) |
+| `6ad4435` | Supabase database schema, security rules and seed data |
+| `bbff918` | Categories and products loaded from Supabase |
+| `b49a072`, `641a134` | Supabase sign up, login and logout |
+| `2b27c91` | Orders saved to Supabase, order status shown |
+| `43a8376` | Admin dashboard: categories, products with images, orders |
+| `2a39411` | One login for customers and admin, phone frame on web |
+| `0c5de6e` | Stripe card payment: Edge Functions, payment page, in-app checkout |
+| `c71dbcd` | Secret files ignored by git |
+| `7a9a6c0` | Stock control and Stripe webhook (Section 25.1, 25.2) |
+| `2db83ad` | Live order updates and low-stock alert (25.3, 25.4) |
+| `34488a2` | Revenue chart, remembered cart, customer cancel (25.5 - 25.7) |
+
 ---
 
-## 2. Where the Project Is Today (Current State)
+## 2. Starting Point (before the project)
 
-### 2.1 What already works
+> This section describes the app **as it was on 28 October 2026, before this project started**. It is kept to show where we began. For the finished system see Section 1.1, Section 17 and Section 25.
+
+### 2.1 What already worked
 
 | Screen | File | What it does |
 |---|---|---|
@@ -75,7 +107,7 @@ The key idea for the demo: **the admin changes something on the laptop, and the 
 | My Orders | `lib/views/my_orders_page.dart` | Order history |
 | Profile | `lib/views/profile_page.dart` | User info, logout |
 
-### 2.2 How the data works today
+### 2.2 How the data worked then
 
 All data is in one file: `lib/data/app_data.dart`.
 
@@ -87,7 +119,7 @@ All data is in one file: `lib/data/app_data.dart`.
 
 ### 2.3 The gap
 
-| Problem today | Why it matters | Solved by |
+| Problem then | Why it matters | Solved by |
 |---|---|---|
 | Products are hard-coded | Shop owner cannot add or change products | Database + Admin Dashboard |
 | Orders disappear on restart | Shop never sees orders | Database |
@@ -837,11 +869,13 @@ Left side menu (`NavigationRail`), page content on the right. Same red color see
 
 ---
 
-## 17. Changes to the Customer App
+## 17. Changes to the App (file by file)
+
+The first table is the original plan (all done). The second lists what was added for Stripe on Day 3 and after the plan.
 
 | File | Change |
 |---|---|
-| `pubspec.yaml` | Add `supabase_flutter`, `url_launcher`, `image_picker` |
+| `pubspec.yaml` | Add `supabase_flutter`, `url_launcher`, `image_picker` (later also `webview_flutter`, `shared_preferences`) |
 | `lib/main.dart` | Initialise Supabase before `runApp`. Open Home if already logged in |
 | `lib/data/app_data.dart` | Remove hard-coded products/categories. Keep cart, favorites and helper functions. Products and categories become lists filled from the database |
 | `lib/views/login_page.dart` | Use Supabase Auth. Add link to Sign Up |
@@ -852,59 +886,93 @@ Left side menu (`NavigationRail`), page content on the right. Same red color see
 | `lib/views/my_orders_page.dart` | Read orders from database, show status badge |
 | `lib/views/profile_page.dart` | Real name/email, real logout |
 
+**Added on Day 3 (Stripe) and after the plan (Section 25):**
+
+| File | Change |
+|---|---|
+| `lib/services/order_service.dart` | Orders saved through `place_order()` (one transaction, stock checked); `cancelMyOrder()`; readable stock error messages; `createdAt` for the chart |
+| `lib/services/realtime_service.dart` (new) | `watchTable`, `watchMyOrders`, `watchNewOrders`, `stopWatching` |
+| `lib/services/local_storage_service.dart` (new) | Saves cart and favorite ids on the phone, per account |
+| `lib/services/payment_service.dart` (new) | Calls the Stripe Edge Functions; the app never talks to Stripe directly |
+| `lib/data/app_data.dart` | `canStillAdd`, `qtyInCart`, `lowStockLimit`, save / restore cart, fresh products after every load |
+| `lib/services/auth_service.dart` | Remembers `userId`; logout empties the shop lists so the next user's cart is restored |
+| `lib/views/detail_page.dart`, `widgets/product_card.dart`, `views/cart_page.dart` | Stock labels, + button limited by stock, "Out of stock" tag, cart saved after each change |
+| `lib/views/checkout_page.dart` | Shows "Only N left of ..." from the database, reloads stock, opens the payment page for card orders |
+| `lib/views/payment_page.dart`, `stripe_checkout_page.dart` (new) | Stripe page inside the app (WebView), verify on return, Try again / Pay later |
+| `lib/views/my_orders_page.dart` | Live status with messages, Pay now, Cancel order |
+| `lib/admin/admin_shell.dart` | New-order pop-up and badge, opens Products with the low-stock filter |
+| `lib/admin/overview_page.dart` | Live numbers, 7-day revenue chart, low-stock card and "Running low" list |
+| `lib/admin/products_page.dart`, `orders_page.dart` | Live updates; stock badges and "Low stock only" filter |
+| `lib/admin/order_detail_page.dart` | "Its items are back in stock" message on cancel |
+| `lib/admin/admin_widgets.dart` | `buildStockBadge`, `isLowStock` |
+
 Image strategy: the 38 existing products keep their `assets/...` paths at first (they still work because the images are inside the app). New products added by the admin use a Storage URL. The image widget checks: if the path starts with `http`, load from the network, otherwise load from assets. Later we can upload the old images too.
 
 ---
 
-## 18. Folder and File Structure (after the project)
+## 18. Folder and File Structure (final)
 
 ```
 su35_ecommerce_app_v1/
+  README.md                     project overview + setup (start here)
   docs/
     PROJECT_PLAN.md             <- this document
-  supabase/
-    01_schema.sql               tables, trigger for profiles
+  supabase/                     run the SQL files in this order
+    01_schema.sql               tables, trigger for profiles, price + total triggers
     02_policies.sql             RLS rules and storage rules
     03_seed.sql                 7 categories + 38 products
     04_stock.sql                place_order(), stock check + decrease, restock on cancel
     05_realtime.sql             switch on Realtime for orders and products
     06_customer_cancel.sql      cancel_my_order(): customer cancels own pending + unpaid order
-    functions/
-      create-checkout/index.ts  Stripe: create payment page
-      verify-payment/index.ts   Stripe: confirm payment
-      payment-done/index.ts     "Go back to the app" message after the Stripe page
+    functions/                  Edge Functions (all deployed with Verify JWT OFF)
+      create-checkout/index.ts  Stripe: create payment page (price from the database)
+      verify-payment/index.ts   Stripe: confirm payment when the customer returns
+      payment-done/index.ts     "Go back to the app" page after Stripe
       stripe-webhook/index.ts   Stripe calls this by itself when a payment succeeds
   lib/
     main.dart                   the only start file (phone = shop, web + admin = dashboard)
     core/
-      supabase_config.dart      project URL + anon key (public)
+      supabase_config.dart      project URL + publishable key (public)
       app_icons.dart            text name -> Flutter icon map
     data/
-      app_data.dart             cart, favorites, helpers (kept)
-    services/                   all database calls (NEW)
-      auth_service.dart
-      category_service.dart
-      product_service.dart
-      order_service.dart
-      payment_service.dart
+      app_data.dart             shared state: products, cart, favorites, stock helpers
+    services/                   ALL database calls (screens never call Supabase directly)
+      auth_service.dart         sign up, login, logout, profile + role
+      category_service.dart     categories (admin: add, edit, hide, delete)
+      product_service.dart      products (admin: add, edit, hide, delete)
+      storage_service.dart      product image upload
+      order_service.dart        place_order, my orders, cancel, admin order status
+      payment_service.dart      Stripe through the Edge Functions
       realtime_service.dart     live updates: watchTable, watchMyOrders, watchNewOrders
-      local_storage_service.dart  remembers cart + favorites on the phone (shared_preferences)
-      storage_service.dart
-    views/                      customer screens (existing + signup + payment_page)
+      local_storage_service.dart  remembers cart + favorites on the phone
+    views/                      customer screens
+      login_page.dart           one login for customers and admins
+      signup_page.dart
+      main_page.dart            bottom tabs: Home, Products, Favorite, Profile
+      home_page.dart
+      product_page.dart
+      detail_page.dart
+      favorite_page.dart
+      cart_page.dart
+      checkout_page.dart
+      payment_page.dart         card payment: open Stripe, check the result
+      stripe_checkout_page.dart Stripe page inside the app (WebView)
+      order_success_page.dart
+      my_orders_page.dart       live status, Pay now, Cancel order
+      profile_page.dart
     widgets/
-      product_card.dart
-      product_image.dart        network-or-asset image (NEW)
-      status_badge.dart         coloured order/payment status label (NEW)
-    admin/                      admin dashboard screens (NEW)
-                                (no separate admin login: the shared login_page.dart routes admins here)
-      admin_shell.dart          side menu layout
-      admin_widgets.dart        shared dashboard widgets
-      overview_page.dart
+      product_card.dart         card with Out of stock tag
+      product_image.dart        network-or-asset image
+      status_badge.dart         coloured order/payment status label
+    admin/                      admin dashboard (web)
+      admin_shell.dart          side menu, new-order pop-up and badge
+      admin_widgets.dart        shared widgets: header, card, errors, stock badge
+      overview_page.dart        numbers, revenue chart, latest orders, low stock
       categories_page.dart
-      products_page.dart
-      product_form_page.dart
-      orders_page.dart
-      order_detail_page.dart
+      products_page.dart        table, search, filters, stock badges
+      product_form_page.dart    add / edit with image upload
+      orders_page.dart          live order table with status filter
+      order_detail_page.dart    items, customer, change status, mark paid
 ```
 
 ---
@@ -973,9 +1041,9 @@ Who does what:
 
 **Checkpoint Day 3:** full demo script runs from start to finish twice without errors. Backup video recorded.
 
-### 19.1 Current status and Day 3 step by step (updated 30 October 2026)
+### 19.1 Current status and step by step (final, 3 November 2026)
 
-Done: everything in Day 1, Day 2 and the Stripe card payment. On 31 October the two remaining "Could have" items were also built: stock control (FR-APP-10) and the Stripe webhook (FR-APP-11). On 3 November live updates (Supabase Realtime) and the low-stock alert were added (FR-ADM-05, FR-ADM-06, FR-ORD-05, FR-APP-12). Later on 3 November three optional extras were added: revenue chart (FR-ADM-07), remembered cart (FR-APP-13) and customer cancel (FR-APP-14). All extras are explained in Section 25. Remaining: run `05_realtime.sql` and `06_customer_cancel.sql`, full test run, demo prep.
+Done: everything in Day 1, Day 2 and the Stripe card payment. On 31 October the two remaining "Could have" items were also built: stock control (FR-APP-10) and the Stripe webhook (FR-APP-11). On 3 November live updates (Supabase Realtime) and the low-stock alert were added (FR-ADM-05, FR-ADM-06, FR-ORD-05, FR-APP-12). Later on 3 November three optional extras were added: revenue chart (FR-ADM-07), remembered cart (FR-APP-13) and customer cancel (FR-APP-14). All extras are explained in Section 25. All code is committed and pushed (last commit `34488a2`). Remaining: step H, demo preparation.
 
 | Step | Who | What | Done when |
 |---|---|---|---|
@@ -988,13 +1056,13 @@ Done: everything in Day 1, Day 2 and the Stripe card payment. On 31 October the 
 | G | You | Run on phone + dashboard; card payment tested | Done (31 Oct) |
 | I | Claude | Stock control: `04_stock.sql`, stock in product card / detail / cart, error messages at checkout, restock on cancel | Done, `flutter analyze` clean, SQL tested on a local PostgreSQL (16 checks passed) |
 | J | Claude | `stripe-webhook` Edge Function with Stripe signature check | Done, signature check tested (6 checks passed) |
-| K | You | Supabase > SQL Editor: paste and run `supabase/04_stock.sql` (once) | "Success. No rows returned" |
-| L | You | Deploy `stripe-webhook` (Verify JWT **OFF**). Stripe > Developers > Webhooks > Add endpoint: URL `https://<project>.supabase.co/functions/v1/stripe-webhook`, events `checkout.session.completed` and `checkout.session.async_payment_succeeded`. Copy the **Signing secret** (`whsec_...`) into Supabase secret `STRIPE_WEBHOOK_SECRET` | Stripe shows the endpoint; a test payment shows "200 OK" under the endpoint's events |
+| K | You | Supabase > SQL Editor: paste and run `supabase/04_stock.sql` (once) | Done |
+| L | You | Deploy `stripe-webhook` (Verify JWT **OFF**). Stripe > Developers > Webhooks > Add endpoint: URL `https://<project>.supabase.co/functions/v1/stripe-webhook`, events `checkout.session.completed` and `checkout.session.async_payment_succeeded`. Copy the **Signing secret** (`whsec_...`) into Supabase secret `STRIPE_WEBHOOK_SECRET` | Done |
 | M | Claude | Live updates: `realtime_service.dart`, live Orders / Overview / Products / My Orders, new-order pop-up and badge | Done, `flutter analyze` clean |
 | N | Claude | Low-stock alert: Overview card + "Running low" list, stock badges and "Low stock only" filter in Products | Done, `flutter analyze` clean |
-| O | You | Supabase > SQL Editor: paste and run `supabase/05_realtime.sql` (once). Check: Database > Publications > `supabase_realtime` lists `orders` and `products` | "Success. No rows returned" |
+| O | You | Supabase > SQL Editor: paste and run `supabase/05_realtime.sql` (once). Check: Database > Publications > `supabase_realtime` lists `orders` and `products` | Done |
 | P | Claude | Revenue chart, remembered cart (`local_storage_service.dart`), customer cancel (`06_customer_cancel.sql`, button in My Orders) | Done, `flutter analyze` clean, cancel SQL tested (9 checks), cart memory tested (3 tests) |
-| Q | You | Supabase > SQL Editor: paste and run `supabase/06_customer_cancel.sql` (once). Then `flutter pub get` (new package `shared_preferences`) and a full restart of the app | "Success. No rows returned" |
+| Q | You | Supabase > SQL Editor: paste and run `supabase/06_customer_cancel.sql` (once). Then `flutter pub get` (new package `shared_preferences`) and a full restart of the app | Done |
 | H | Both | Full test plan (Section 20, incl. T-18 to T-31), clean demo data, rehearse, record backup video | Checkpoint passes |
 
 ### Cut list if you fall behind (cut from the top)
