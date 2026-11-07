@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:su35_ecommerce_app/admin/categories_page.dart';
+import 'package:su35_ecommerce_app/admin/customers_page.dart';
 import 'package:su35_ecommerce_app/admin/orders_page.dart';
 import 'package:su35_ecommerce_app/admin/overview_page.dart';
 import 'package:su35_ecommerce_app/admin/products_page.dart';
@@ -80,6 +81,7 @@ class _AdminShellState extends State<AdminShell> {
     // the key makes a fresh page when the filter changes
     if (index == 2) return ProductsPage(key: ValueKey(lowStockOnly), lowStockOnly: lowStockOnly);
     if (index == 3) return OrdersPage();
+    if (index == 4) return CustomersPage();
     return OverviewPage(onOpenPage: openPage, onOpenLowStock: openLowStock);
   }
 
@@ -139,6 +141,7 @@ class _AdminShellState extends State<AdminShell> {
                 ),
                 label: Text('Orders'),
               ),
+              NavigationRailDestination(icon: Icon(Icons.people), label: Text('Customers')),
             ],
           ),
           VerticalDivider(width: 1),

@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:su35_ecommerce_app/admin/admin_shell.dart';
 import 'package:su35_ecommerce_app/data/app_data.dart';
 import 'package:su35_ecommerce_app/services/auth_service.dart';
+import 'package:su35_ecommerce_app/views/forgot_password_page.dart';
 import 'package:su35_ecommerce_app/views/main_page.dart';
 import 'package:su35_ecommerce_app/views/signup_page.dart';
 
@@ -113,7 +114,21 @@ class _LoginPageState extends State<LoginPage> {
                   border: OutlineInputBorder()
               ),
             ),
-            SizedBox(height: 20,),
+            Align(
+              alignment: Alignment.centerRight,
+              child: TextButton(
+                onPressed: () {
+                  // pass the email if it was already typed
+                  Navigator.push(
+                    context,
+                    MaterialPageRoute(
+                      builder: (context) => ForgotPasswordPage(email: emailController.text.trim()),
+                    ),
+                  );
+                },
+                child: Text('Forgot password?', style: TextStyle(color: Colors.red)),
+              ),
+            ),
             GestureDetector(
               // do nothing while loading, so the user cannot tap twice
               onTap: isLoading ? null : login,

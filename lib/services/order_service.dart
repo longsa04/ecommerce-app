@@ -86,6 +86,7 @@ Map orderFromRow(Map row) {
 
   return {
     'dbId': row['id'], // database number, used by the admin later
+    'userId': row['user_id'], // who ordered (admin Customers page)
     'id': row['order_code'], // e.g. SP1001, shown to the customer
     'date': formatDate(row['created_at']),
     'createdAt': DateTime.parse(row['created_at']).toLocal(), // for the revenue chart

@@ -52,6 +52,45 @@ Future<void> signOut() async {
   savedCartRestored = false;
 }
 
+// =====================================================
+// PASSWORDS
+// Passwords are kept (encrypted) by Supabase Auth, not in our tables.
+// Nobody - not even the admin - can see or choose a customer's password.
+// =====================================================
+
+// Logged-in user changes their own password.
+// We check the current password first (by logging in again), so someone
+// who picks up an unlocked phone cannot change it.
+Future<void> changePassword(String currentPassword, String newPassword) async {
+  final email = _supabase.auth.currentUser?.email ?? userEmail;
+  try {
+    await _supabase.auth.signInWithPassword(email: email, password: currentPassword);
+  } on AuthException {
+    throw AuthException('Your current password is not correct.');
+  }
+  await _supabase.auth.updateUser(UserAttributes(password: newPassword));
+}
+
+// Forgot password, step 1: Supabase emails a 6-digit code.
+// The admin's "Send password reset email" button uses this too.
+// For safety Supabase answers "ok" even if no account has this email.
+Future<void> sendPasswordResetCode(String email) async {
+  await _supabase.auth.resetPasswordForEmail(email);
+}
+
+// Forgot password, step 2: check the code, set the new password,
+// then log out so the customer logs in with the new password.
+Future<void> resetPasswordWithCode(String email, String code, String newPassword) async {
+  // a correct code logs the user in for a moment
+  await _supabase.auth.verifyOTP(email: email, token: code, type: OtpType.recovery);
+  try {
+    await _supabase.auth.updateUser(UserAttributes(password: newPassword));
+  } finally {
+    // never stay logged in halfway through: always log out again
+    await signOut();
+  }
+}
+
 // Read the logged-in user's name and role from the profiles table
 // and save them in app_data.dart so every page can use them.
 Future<void> loadProfile() async {
@@ -85,6 +124,20 @@ String authErrorMessage(Object error) {
   }
   if (error is AuthException) {
     final message = error.message.toLowerCase();
+    // password reset and change password (checked first, because
+    // these messages also contain the word "password")
+    if (message.contains('current password')) {
+      return error.message;
+    }
+    if (message.contains('should be different')) {
+      return 'The new password must be different from the old one.';
+    }
+    if (message.contains('expired') || (message.contains('invalid') && message.contains('token'))) {
+      return 'The code is wrong or has expired. Please request a new code.';
+    }
+    if (message.contains('rate limit') || error.statusCode == '429') {
+      return 'Too many emails were sent. Please wait a few minutes and try again.';
+    }
     // Supabase gives the same error for "wrong password" and "no account",
     // so attackers cannot find out which emails are registered.
     if (message.contains('invalid login credentials')) {

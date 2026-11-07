@@ -6,10 +6,10 @@ Project Plan and Business Analysis Document
 |---|---|
 | Project | 2YN Specter - Mobile E-commerce App with Admin Dashboard |
 | Course | Mobile Application - Final Project (Year 4, Semester 1) |
-| Document version | 1.5 (final) |
-| Date | 28 October 2026 (final update 3 November 2026) |
+| Document version | 1.6 |
+| Date | 28 October 2026 (updated 7 November 2026) |
 | Time available | 3 working days |
-| Status | **Complete.** Everything in the plan plus 7 extras (Section 25) is built, tested and pushed to GitHub. Remaining: demo preparation only (Section 19.1, step H) |
+| Status | **Complete.** Everything in the plan plus 8 extras (Section 25) is built, tested and pushed to GitHub. Remaining: demo preparation only (Section 19.1, step H) |
 
 ---
 
@@ -635,6 +635,8 @@ Priority: **M** = Must have (needed for the demo), **S** = Should have, **C** = 
 | FR-AUTH-02 | Customer can log in and log out | M |
 | FR-AUTH-03 | App remembers the login after restart | S |
 | FR-AUTH-04 | Admin dashboard only allows users whose role is `admin` | M |
+| FR-AUTH-06 | Logged-in user can change their password (current password checked first) | C (done) |
+| FR-AUTH-07 | Forgot password: a 6-digit code by email, then a new password in the app | C (done) |
 | FR-AUTH-05 | A non-admin who logs in on the web never reaches the dashboard: they get the shop (MainPage). An admin who logs in on the phone is logged out with "Admin accounts use the web dashboard". (Changed from "Access denied" because there is now one shared login, Section 7.2.) | M |
 
 ### 12.2 Admin - Overview
@@ -647,6 +649,7 @@ Priority: **M** = Must have (needed for the demo), **S** = Should have, **C** = 
 | FR-ADM-04 | Show the 5 latest orders | C |
 | FR-ADM-05 | Low-stock alert: a "Low stock" card with the number of shown products with stock 3 or less, and a "Running low" list. Clicking opens Products filtered to low stock | C (done) |
 | FR-ADM-06 | Overview numbers update live (no Refresh) when orders or stock change | C (done) |
+| FR-ADM-08 | Customers page: all accounts with role, join date, orders, money spent, last order; customer detail with their orders; "Send password reset email" (the admin never sees or sets a password) | C (done) |
 | FR-ADM-07 | Revenue chart on the Overview: paid revenue per day for the last 7 days, with the 7-day total | C (done) |
 
 ### 12.3 Admin - Categories
@@ -945,6 +948,7 @@ su35_ecommerce_app_v1/
       payment_service.dart      Stripe through the Edge Functions
       realtime_service.dart     live updates: watchTable, watchMyOrders, watchNewOrders
       local_storage_service.dart  remembers cart + favorites on the phone
+      customer_service.dart     admin: list of all accounts (profiles)
     views/                      customer screens
       login_page.dart           one login for customers and admins
       signup_page.dart
@@ -959,7 +963,9 @@ su35_ecommerce_app_v1/
       stripe_checkout_page.dart Stripe page inside the app (WebView)
       order_success_page.dart
       my_orders_page.dart       live status, Pay now, Cancel order
-      profile_page.dart
+      profile_page.dart         includes Change Password
+      change_password_page.dart
+      forgot_password_page.dart 6-digit code from the email, then a new password
     widgets/
       product_card.dart         card with Out of stock tag
       product_image.dart        network-or-asset image
@@ -973,6 +979,8 @@ su35_ecommerce_app_v1/
       product_form_page.dart    add / edit with image upload
       orders_page.dart          live order table with status filter
       order_detail_page.dart    items, customer, change status, mark paid
+      customers_page.dart       all accounts, orders, money spent, password reset email
+      customer_detail_page.dart one customer + their orders
 ```
 
 ---
@@ -1112,6 +1120,10 @@ Never cut: database, admin product add with image, orders saved and status updat
 | T-28 | Revenue chart | Dashboard on Overview. Pay a card order on the phone (or Mark as paid on a COD order) | Today's bar (strong red, right side) grows by itself and the 7-day total goes up. Days without paid orders show "-" and a thin line |
 | T-29 | Remember cart | Add 2 products to the cart and 1 to favorites. Close the app completely (swipe it away), open it again | Same cart (same quantities) and favorites are back. Log out and in as another customer: their own cart, not the first one |
 | T-30 | Customer cancel | Place a COD order of 2 items, note the stock. In My Orders tap "Cancel order", confirm | Status Cancelled, message "Order ... cancelled", stock back up by 2 in the dashboard (live). The button is not shown for processing, shipped or paid orders |
+| T-32 | Change password | Profile > Change Password: wrong current password, then a correct one with a new password typed twice | Wrong: "Your current password is not correct." Correct: "Password changed"; log out and in with the new password works, the old one does not |
+| T-33 | Forgot password | Login > Forgot password? > email > Send Code. Type the code from the email and a new password | "Password changed. Please log in with your new password." Login with the new password works. A wrong code shows "The code is wrong or has expired" |
+| T-34 | Customers page | Dashboard > Customers | All accounts listed with role, joined date, order count, money spent (paid only), last order; search works; clicking a row shows that customer's orders |
+| T-35 | Admin password help | Customers > a customer > Send password reset email > Send email | "Reset email sent to ..."; the customer receives a code and continues as in T-33 |
 | T-31 | Cancel refused | Open My Orders on the phone, then the admin sets that order to Processing, then (before the screen updates) tap Cancel | Message "This order is already processing and cannot be cancelled."; status shows Processing |
 
 ---
@@ -1294,3 +1306,14 @@ The original plan (Sections 1-24) was completed on Day 3. These seven extras wer
 - If a customer cancels a card order and then still pays on an old Stripe page they kept open, the order shows Cancelled + Paid, and the admin refunds it in Stripe. Normal use cannot reach this, because the app closes the Stripe screen and hides "Pay now" for cancelled orders.
 - The cart is remembered per phone, not synced between devices.
 - The revenue chart groups by order date, not by payment date.
+
+### 25.10 Password help and Customers page (7 Nov)
+
+| | |
+|---|---|
+| What the user sees | Phone: "Change Password" in Profile; "Forgot password?" on Login (email -> 6-digit code -> new password). Dashboard: a "Customers" menu with every account, their orders and money spent, and a "Send password reset email" button |
+| How it works | Passwords live in Supabase Auth (encrypted), not in our tables, so no SQL was needed. Change password checks the current password first, then `updateUser()`. Forgot password uses `resetPasswordForEmail()` and `verifyOTP(type: recovery)`; a code is used instead of a link, so no deep-link setup is needed on Android. The admin **never sees or sets** a password: the admin only triggers the reset email and the customer chooses the new password. The Customers list reads `profiles` (RLS: admin reads all) and groups orders by `user_id` |
+| Why not "admin sets the password" | Anyone could ask the shop to reset someone else's password (account takeover); the admin would know the password; it would need the secret service role key. Real shops never do it |
+| Setup | Supabase > Authentication > Emails > **Reset Password** template: the email must contain `{{ .Token }}` (the code). Supabase's built-in email only delivers to members of your Supabase team and only a few emails per hour; for real customers add your own SMTP (Authentication > SMTP) |
+| Files | `lib/services/auth_service.dart`, `lib/services/customer_service.dart`, `lib/views/change_password_page.dart`, `lib/views/forgot_password_page.dart`, `login_page.dart`, `profile_page.dart`, `lib/admin/customers_page.dart`, `lib/admin/customer_detail_page.dart`, `admin_shell.dart` |
+| Tests | T-32 to T-35 |

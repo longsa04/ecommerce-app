@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:su35_ecommerce_app/data/app_data.dart';
 import 'package:su35_ecommerce_app/services/auth_service.dart';
 import 'package:su35_ecommerce_app/services/order_service.dart';
+import 'package:su35_ecommerce_app/views/change_password_page.dart';
 import 'package:su35_ecommerce_app/views/login_page.dart';
 import 'package:su35_ecommerce_app/views/my_orders_page.dart';
 
@@ -94,6 +95,14 @@ class _ProfilePageState extends State<ProfilePage> {
               ScaffoldMessenger.of(context).showSnackBar(
                 SnackBar(content: Text('Open the Favorite tab to see them')),
               );
+            },
+          ),
+          buildMenuItem(
+            icon: Icons.lock_reset,
+            title: 'Change Password',
+            trailingText: '',
+            onTap: () {
+              Navigator.push(context, MaterialPageRoute(builder: (context) => ChangePasswordPage()));
             },
           ),
           buildMenuItem(
