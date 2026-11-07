@@ -18,6 +18,7 @@ The full project plan, requirements, test plan and demo script are in [docs/PROJ
 ### Customer app (Android)
 
 - Sign up, log in and stay logged in after a restart
+- Change password (Profile) and forgot password (6-digit code by email)
 - Browse categories, popular and new products; search; pull to refresh
 - Product details with specifications and live stock ("Only 2 left", "Out of stock")
 - Cart and favorites, remembered after the app is closed (separately for each account)
@@ -31,6 +32,7 @@ The full project plan, requirements, test plan and demo script are in [docs/PROJ
 - **Categories:** add, edit, hide, delete (blocked while the category still has products)
 - **Products:** search, filter, add and edit with image upload, hide, delete, stock badges, "Low stock only" filter
 - **Orders:** status filter, order details, change status, mark Cash on Delivery orders as paid
+- **Customers:** every account with orders and money spent, order history per customer, "Send password reset email"
 - **Live updates:** a pop-up and a badge when a customer places an order; tables and numbers update without pressing Refresh
 
 ### Rules enforced by the database
@@ -136,6 +138,35 @@ flutter run -d chrome    # admin dashboard in the browser
 
 On Windows, turn on **Developer Mode** (Settings > System > For developers); Flutter needs it for plugins.
 
+### 4. Release APK (Android)
+
+The app id is `com.twoyn.specter`, the name under the icon is **2YN Specter**, and the icon comes from `assets/icon/` (regenerate with `dart run icons_launcher:create`).
+
+**Signing key (once):** release builds are signed with the key described in `android/key.properties`. Without that file they fall back to the debug key, so the project still builds.
+
+```powershell
+New-Item -ItemType Directory -Force "$env:USERPROFILE\keys"
+& "C:\Program Files\Android\Android Studio\jbr\bin\keytool.exe" -genkey -v -keystore "$env:USERPROFILE\keys\2yn-specter-upload.jks" -keyalg RSA -keysize 2048 -validity 10000 -alias upload
+```
+
+Create `android/key.properties` (it is in `.gitignore`, never commit it or the `.jks`):
+
+```properties
+storePassword=<keystore password>
+keyPassword=<keystore password>
+keyAlias=upload
+storeFile=C:/Users/<user>/keys/2yn-specter-upload.jks
+```
+
+**Build and install:**
+
+```powershell
+flutter build apk --release --split-per-abi
+& "$env:LOCALAPPDATA\Android\Sdk\platform-tools\adb.exe" install -r build\app\outputs\flutter-apk\app-arm64-v8a-release.apk
+```
+
+Use `app-arm64-v8a-release.apk` for modern phones and `app-x86_64-release.apk` for the emulator. Keep a backup of the keystore and its password: without it, updates cannot be published under the same app.
+
 ### Test cards
 
 | Card | Result |
@@ -151,6 +182,7 @@ Use any future expiry date and any CVC.
 
 - Only the public Supabase key is in the app. The Stripe secret key and the Supabase service role key live only in Supabase secrets.
 - `.gitignore` excludes `.env`, signing keys (`*.jks`, `*.keystore`) and `android/key.properties`.
+- Passwords are kept by Supabase Auth (encrypted). The admin can send a password reset email but never sees or sets a password.
 - Stripe runs in Test Mode: no real money moves.
 
 ## Known limits and future work

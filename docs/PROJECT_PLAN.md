@@ -6,10 +6,10 @@ Project Plan and Business Analysis Document
 |---|---|
 | Project | 2YN Specter - Mobile E-commerce App with Admin Dashboard |
 | Course | Mobile Application - Final Project (Year 4, Semester 1) |
-| Document version | 1.6 |
-| Date | 28 October 2026 (updated 7 November 2026) |
+| Document version | 1.7 |
+| Date | 28 October 2026 (updated 8 November 2026) |
 | Time available | 3 working days |
-| Status | **Complete.** Everything in the plan plus 8 extras (Section 25) is built, tested and pushed to GitHub. Remaining: demo preparation only (Section 19.1, step H) |
+| Status | **Complete.** Everything in the plan plus 8 extras (Section 25) is built, tested and pushed to GitHub. A signed release APK is built (Section 25.11). Remaining: demo preparation only (Section 19.1, step H) |
 
 ---
 
@@ -37,7 +37,7 @@ Project Plan and Business Analysis Document
 20. Testing Plan
 21. Demo Script for the Lecturer
 22. Risks and Mitigations
-23. What You Need to Prepare Before We Start
+23. Prerequisites
 24. Glossary
 25. Features Added After the Original Plan
 
@@ -66,6 +66,7 @@ All three goals are delivered, and seven extras were added on top (Section 25). 
 | Admin dashboard | Overview (counts, revenue, 7-day revenue chart, latest orders, low-stock alert), Categories, Products with image upload and stock badges, Orders with status changes; all updating live, with a pop-up for each new order |
 | Payment | Stripe Checkout in Test Mode, price calculated on the server, `verify-payment` plus a signed Stripe webhook as a second safety net |
 | Quality | `flutter analyze` clean; SQL tested on a local PostgreSQL (16 stock checks, 9 cancel checks, realtime setup); webhook signature tested (6 checks); cart memory unit-tested (3 tests); manual test plan T-01 to T-31 (Section 20) |
+| Release | Signed release APK (about 23 MB for arm64 phones), own app icon and name, application id `com.twoyn.specter` |
 | Documentation | This plan, a project `README.md` with setup steps, comments in every file |
 
 **Delivery timeline (git history)**
@@ -133,7 +134,7 @@ Good news: the comment at the top of `app_data.dart` already says "Later, if we 
 
 ## 3. Beginner Concepts You Need First
 
-Read this section once before we start. Each idea will appear again in the plan.
+These ideas are used throughout the plan.
 
 ### 3.1 Frontend, Backend, Database
 
@@ -168,7 +169,7 @@ Supabase is an online service that gives you, in one free project:
 | Edge Functions | Small backend functions | Talk to Stripe secretly |
 | Table Editor | Excel-like web view | You can see and fix data by hand |
 
-So you get PostgreSQL (what you asked for) without having to build or host your own server.
+So the project gets PostgreSQL without having to build or host its own server.
 
 ### 3.5 What is Row Level Security (RLS)
 
@@ -274,10 +275,10 @@ The role is stored in the `profiles` table (`role` column = `customer` or `admin
 |---|---|---|---|---|
 | A. Supabase | Only tables + rules; API, auth, storage are ready | Low | Yes | **Chosen** |
 | B. Own server (Node.js/Express or Laravel) + PostgreSQL | Whole API, login system, file upload, hosting | Very high | Yes | Too much for 3 days as a beginner |
-| C. Firebase | Collections + rules | Low | No (NoSQL) | Good, but you asked for PostgreSQL and SQL is better for orders and reports |
+| C. Firebase | Collections + rules | Low | No (NoSQL) | Good, but the project needs PostgreSQL, and SQL is better for orders and reports |
 | D. Keep local data only | Nothing | None | No | Does not solve the admin requirement |
 
-**Why Supabase wins:** it is PostgreSQL (what you wanted, and what lecturers respect as a "real" database), it removes the need to write a backend server, it has an official Flutter package (`supabase_flutter`), and it has a free tier.
+**Why Supabase wins:** it is PostgreSQL (a real, professional SQL database), it removes the need to write a backend server, it has an official Flutter package (`supabase_flutter`), and it has a free tier.
 
 ### 7.2 Options considered for the Admin Dashboard
 
@@ -341,7 +342,7 @@ Important note on Stripe and Cambodia: when you sign up, Stripe asks for a busin
 
 **Use Stripe (Test Mode) as the one payment method for this project.** Present Bakong KHQR as the planned production payment in your "Future Work" slide. This gives you a working demo now and shows the lecturer you understand the local market.
 
-If your Bakong access is approved before Day 3 and Stripe is already done, we can discuss adding it, but we will not depend on it.
+If Bakong access is approved before Day 3 and Stripe is already done, it can be added, but the project does not depend on it.
 
 ### 8.3 How the Stripe payment will work (Stripe Checkout)
 
@@ -388,7 +389,7 @@ Why this design:
 Practical details decided on Day 3:
 - **Stripe stays inside the app (step 4-6):** on the phone the Stripe page is shown in an in-app WebView (`stripe_checkout_page.dart`, package `webview_flutter`), not in Chrome. Stripe's `success_url` / `cancel_url` point to our `payment-done` function; the app watches for that address, closes the Stripe screen by itself, and calls `verify-payment`. The customer then sees either Order Success (Paid) or "Payment Not Successful" with Try again / Pay later. In a web browser (no WebView) Stripe opens in a new tab and the customer taps "Check payment".
 - **Currency:** product prices are in US dollars, so the Checkout Session charges in `usd`. The Stripe sandbox account is registered in Singapore (balance shown in SGD); Stripe converts automatically, and in Test Mode no real money moves.
-- **Secret key location:** `STRIPE_SECRET_KEY` is stored in Supabase > Edge Functions > Secrets. It never appears in `lib/`, in git, or in chat.
+- **Secret key location:** `STRIPE_SECRET_KEY` is stored in Supabase > Edge Functions > Secrets. It never appears in `lib/` or in git.
 
 **Stripe webhook (built 31 Oct):** Stripe also calls our `stripe-webhook` Edge Function by itself when a payment succeeds, so the order is marked Paid even if the customer closes the app before step 6. The function only accepts messages signed with the webhook signing secret (`STRIPE_WEBHOOK_SECRET`, `whsec_...`), so nobody can fake a "paid" message. `verify-payment` and the webhook are two safety nets: whichever runs first marks the order paid, the other changes nothing.
 
@@ -918,6 +919,9 @@ Image strategy: the 38 existing products keep their `assets/...` paths at first 
 ```
 su35_ecommerce_app_v1/
   README.md                     project overview + setup (start here)
+  assets/icon/                  app icon source (app_icon.png + adaptive foreground)
+  android/app/build.gradle.kts  application id + release signing
+  android/key.properties        signing passwords - NOT in git (each developer creates it)
   docs/
     PROJECT_PLAN.md             <- this document
   supabase/                     run the SQL files in this order
@@ -989,20 +993,20 @@ su35_ecommerce_app_v1/
 
 Working assumption: about 8 focused hours per day. Each day ends with a **checkpoint**. Do not move to the next day's work until the checkpoint passes. If a day runs late, cut items marked S or C, never M.
 
-Who does what:
-- **You** create the accounts, run the app, click and test, and tell me what you see (copy errors exactly).
-- **I** write the SQL, Dart and TypeScript code, explain each file, and fix errors with you.
+Work is split into two kinds of tasks:
+- **Setup / test:** create the accounts, configure Supabase and Stripe, run the app on the devices, test and note every error exactly.
+- **Code:** write the SQL, Dart and TypeScript, comment each file, and fix the errors found in testing.
 
 ### Day 0 - Today (1 to 2 hours): Preparation
 
 | # | Task | Owner | Done when |
 |---|---|---|---|
-| 0.1 | Back up the project folder (copy it, or `git init` and first commit) | You | A copy exists |
-| 0.2 | Create a Supabase account and a new project (region: Singapore) | You | Project dashboard opens |
-| 0.3 | Save the database password somewhere safe | You | Written down |
-| 0.4 | Create a Stripe account, stay in Test Mode | You | Test API keys visible |
-| 0.5 | Confirm `flutter run` and `flutter run -d chrome` both work | You | Both start |
-| 0.6 | Read Sections 3, 8 and 10 of this document | You | Questions noted |
+| 0.1 | Back up the project folder (copy it, or `git init` and first commit) | Setup | A copy exists |
+| 0.2 | Create a Supabase account and a new project (region: Singapore) | Setup | Project dashboard opens |
+| 0.3 | Save the database password somewhere safe | Setup | Written down |
+| 0.4 | Create a Stripe account, stay in Test Mode | Setup | Test API keys visible |
+| 0.5 | Confirm `flutter run` and `flutter run -d chrome` both work | Setup | Both start |
+| 0.6 | Read Sections 3, 8 and 10 of this document | Setup | Questions noted |
 
 ### Day 1: Database and connecting the customer app
 
@@ -1016,7 +1020,7 @@ Who does what:
 | 1.6 | Update Home, Products, Detail, Product Card to use database data + loading/error | 2 h | App looks the same as before, but data comes from Supabase |
 | 1.7 | Sign up / Login / Logout with Supabase Auth, `profiles` trigger | 1.5 h | New user can sign up and log in |
 | 1.8 | Make your own account `admin` in Table Editor | 5 min | role = admin |
-| 1.9 | Learning review: walk through the code together | 0.5 h | You can explain the data flow |
+| 1.9 | Learning review: walk through the code | 0.5 h | The data flow can be explained |
 
 **Checkpoint Day 1:** change a product price in the Supabase Table Editor, pull to refresh on the phone, the new price appears. A new user can sign up.
 
@@ -1053,25 +1057,27 @@ Who does what:
 
 Done: everything in Day 1, Day 2 and the Stripe card payment. On 31 October the two remaining "Could have" items were also built: stock control (FR-APP-10) and the Stripe webhook (FR-APP-11). On 3 November live updates (Supabase Realtime) and the low-stock alert were added (FR-ADM-05, FR-ADM-06, FR-ORD-05, FR-APP-12). Later on 3 November three optional extras were added: revenue chart (FR-ADM-07), remembered cart (FR-APP-13) and customer cancel (FR-APP-14). All extras are explained in Section 25. All code is committed and pushed (last commit `34488a2`). Remaining: step H, demo preparation.
 
-| Step | Who | What | Done when |
+| Step | Type | What | Done when |
 |---|---|---|---|
-| A | You | Fix git on the new laptop (`git config --global --add safe.directory ...`) and commit | Done |
-| B | You | Stripe sandbox: copy the **secret** key (`sk_test_...`) | Done |
-| C | You | Supabase > Edge Functions > Secrets: add `STRIPE_SECRET_KEY` | Done (30 Oct) |
-| D | Claude | Write `create-checkout`, `verify-payment` and `payment-done` (in `supabase/functions/`) | Done |
-| E | You | Supabase > Edge Functions > Deploy new function > Via Editor: paste each file, turn **Verify JWT OFF**, deploy | Done |
-| F | Claude | Add `url_launcher`, `payment_service.dart`, `payment_page.dart`, card flow in checkout, "Pay now" in My Orders | Done, `flutter analyze` clean |
-| G | You | Run on phone + dashboard; card payment tested | Done (31 Oct) |
-| I | Claude | Stock control: `04_stock.sql`, stock in product card / detail / cart, error messages at checkout, restock on cancel | Done, `flutter analyze` clean, SQL tested on a local PostgreSQL (16 checks passed) |
-| J | Claude | `stripe-webhook` Edge Function with Stripe signature check | Done, signature check tested (6 checks passed) |
-| K | You | Supabase > SQL Editor: paste and run `supabase/04_stock.sql` (once) | Done |
-| L | You | Deploy `stripe-webhook` (Verify JWT **OFF**). Stripe > Developers > Webhooks > Add endpoint: URL `https://<project>.supabase.co/functions/v1/stripe-webhook`, events `checkout.session.completed` and `checkout.session.async_payment_succeeded`. Copy the **Signing secret** (`whsec_...`) into Supabase secret `STRIPE_WEBHOOK_SECRET` | Done |
-| M | Claude | Live updates: `realtime_service.dart`, live Orders / Overview / Products / My Orders, new-order pop-up and badge | Done, `flutter analyze` clean |
-| N | Claude | Low-stock alert: Overview card + "Running low" list, stock badges and "Low stock only" filter in Products | Done, `flutter analyze` clean |
-| O | You | Supabase > SQL Editor: paste and run `supabase/05_realtime.sql` (once). Check: Database > Publications > `supabase_realtime` lists `orders` and `products` | Done |
-| P | Claude | Revenue chart, remembered cart (`local_storage_service.dart`), customer cancel (`06_customer_cancel.sql`, button in My Orders) | Done, `flutter analyze` clean, cancel SQL tested (9 checks), cart memory tested (3 tests) |
-| Q | You | Supabase > SQL Editor: paste and run `supabase/06_customer_cancel.sql` (once). Then `flutter pub get` (new package `shared_preferences`) and a full restart of the app | Done |
-| H | Both | Full test plan (Section 20, incl. T-18 to T-31), clean demo data, rehearse, record backup video | Checkpoint passes |
+| A | Setup | Fix git on the new laptop (`git config --global --add safe.directory ...`) and commit | Done |
+| B | Setup | Stripe sandbox: copy the **secret** key (`sk_test_...`) | Done |
+| C | Setup | Supabase > Edge Functions > Secrets: add `STRIPE_SECRET_KEY` | Done (30 Oct) |
+| D | Code | Write `create-checkout`, `verify-payment` and `payment-done` (in `supabase/functions/`) | Done |
+| E | Setup | Supabase > Edge Functions > Deploy new function > Via Editor: paste each file, turn **Verify JWT OFF**, deploy | Done |
+| F | Code | Add `url_launcher`, `payment_service.dart`, `payment_page.dart`, card flow in checkout, "Pay now" in My Orders | Done, `flutter analyze` clean |
+| G | Setup | Run on phone + dashboard; card payment tested | Done (31 Oct) |
+| I | Code | Stock control: `04_stock.sql`, stock in product card / detail / cart, error messages at checkout, restock on cancel | Done, `flutter analyze` clean, SQL tested on a local PostgreSQL (16 checks passed) |
+| J | Code | `stripe-webhook` Edge Function with Stripe signature check | Done, signature check tested (6 checks passed) |
+| K | Setup | Supabase > SQL Editor: paste and run `supabase/04_stock.sql` (once) | Done |
+| L | Setup | Deploy `stripe-webhook` (Verify JWT **OFF**). Stripe > Developers > Webhooks > Add endpoint: URL `https://<project>.supabase.co/functions/v1/stripe-webhook`, events `checkout.session.completed` and `checkout.session.async_payment_succeeded`. Copy the **Signing secret** (`whsec_...`) into Supabase secret `STRIPE_WEBHOOK_SECRET` | Done |
+| M | Code | Live updates: `realtime_service.dart`, live Orders / Overview / Products / My Orders, new-order pop-up and badge | Done, `flutter analyze` clean |
+| N | Code | Low-stock alert: Overview card + "Running low" list, stock badges and "Low stock only" filter in Products | Done, `flutter analyze` clean |
+| O | Setup | Supabase > SQL Editor: paste and run `supabase/05_realtime.sql` (once). Check: Database > Publications > `supabase_realtime` lists `orders` and `products` | Done |
+| P | Code | Revenue chart, remembered cart (`local_storage_service.dart`), customer cancel (`06_customer_cancel.sql`, button in My Orders) | Done, `flutter analyze` clean, cancel SQL tested (9 checks), cart memory tested (3 tests) |
+| Q | Setup | Supabase > SQL Editor: paste and run `supabase/06_customer_cancel.sql` (once). Then `flutter pub get` (new package `shared_preferences`) and a full restart of the app | Done |
+| R | Code | App icon (`icons_launcher`), app name "2YN Specter", application id `com.twoyn.specter`, release signing in `build.gradle.kts` | Done, release APK builds |
+| S | Setup | Create the upload keystore and `android/key.properties` (Section 25.11) | Done, APK signer is the project key (checked with `apksigner`) |
+| H | Test | Full test plan (Section 20, incl. T-18 to T-31), clean demo data, rehearse, record backup video | Checkpoint passes |
 
 ### Cut list if you fall behind (cut from the top)
 
@@ -1124,6 +1130,8 @@ Never cut: database, admin product add with image, orders saved and status updat
 | T-33 | Forgot password | Login > Forgot password? > email > Send Code. Type the code from the email and a new password | "Password changed. Please log in with your new password." Login with the new password works. A wrong code shows "The code is wrong or has expired" |
 | T-34 | Customers page | Dashboard > Customers | All accounts listed with role, joined date, order count, money spent (paid only), last order; search works; clicking a row shows that customer's orders |
 | T-35 | Admin password help | Customers > a customer > Send password reset email > Send email | "Reset email sent to ..."; the customer receives a code and continues as in T-33 |
+| T-36 | Release APK | `flutter build apk --release --split-per-abi`, install `app-arm64-v8a-release.apk` on the phone | Home screen shows "2YN Specter" with the app icon; login, products, cart, COD and card payment, live status and forgot password all work |
+| T-37 | Release signature | `apksigner verify --print-certs` on the APK | The signer is the project key, not `CN=Android Debug` |
 | T-31 | Cancel refused | Open My Orders on the phone, then the admin sets that order to Processing, then (before the screen updates) tap Cancel | Message "This order is already processing and cannot be cancelled."; status shows Processing |
 
 ---
@@ -1169,7 +1177,7 @@ Likely lecturer questions and short answers:
 
 | Risk | Likelihood | Impact | Mitigation |
 |---|---|---|---|
-| Learning curve slows Day 1 | Medium | High | Follow the day plan strictly; I explain each file as we go |
+| Learning curve slows Day 1 | Medium | High | Follow the day plan strictly; every file is commented |
 | Supabase email confirmation blocks sign up | High | Medium | Turn off "Confirm email" in Supabase Auth settings for the demo |
 | Android emulator cannot load images/network | Low | Medium | Check `INTERNET` permission in AndroidManifest; test on Day 1 |
 | Stripe sign-up asks for country (Cambodia not listed) | High | Medium | Test Mode works without activation; explain it in the demo |
@@ -1182,16 +1190,13 @@ Likely lecturer questions and short answers:
 
 ---
 
-## 23. What You Need to Prepare Before We Start
+## 23. Prerequisites
 
-1. A backup copy of the project folder.
-2. Supabase account and project created. Then give me (in our chat):
-   - Project URL (looks like `https://xxxx.supabase.co`)
-   - The **anon / publishable** key (public, safe to share with me)
-   - Do **not** paste the service role key or database password into the chat or the code.
-3. Stripe account in Test Mode. You will paste the **secret** test key only into Supabase secrets yourself (I will show you where). The publishable key is not needed for Stripe Checkout.
-4. Confirm which device you will demo on (emulator or real Android phone).
-5. Tell me your preferred admin email (for the admin account).
+1. A backup copy of the project folder (or a git repository).
+2. A Supabase project (region: Singapore). The app needs only the Project URL and the **anon / publishable** key (public). The service role key and the database password are never put in the code.
+3. A Stripe account in Test Mode. The **secret** test key goes only into Supabase Edge Function secrets. The publishable key is not needed for Stripe Checkout.
+4. The demo device chosen (emulator or real Android phone).
+5. An email address for the admin account.
 
 ---
 
@@ -1317,3 +1322,48 @@ The original plan (Sections 1-24) was completed on Day 3. These seven extras wer
 | Setup | Supabase > Authentication > Emails > **Reset Password** template: the email must contain `{{ .Token }}` (the code). Supabase's built-in email only delivers to members of your Supabase team and only a few emails per hour; for real customers add your own SMTP (Authentication > SMTP) |
 | Files | `lib/services/auth_service.dart`, `lib/services/customer_service.dart`, `lib/views/change_password_page.dart`, `lib/views/forgot_password_page.dart`, `login_page.dart`, `profile_page.dart`, `lib/admin/customers_page.dart`, `lib/admin/customer_detail_page.dart`, `admin_shell.dart` |
 | Tests | T-32 to T-35 |
+
+### 25.11 Release build: app icon, name and signed APK (7 Nov)
+
+| | |
+|---|---|
+| What the user sees | The home screen shows **2YN Specter** with the project's own icon instead of the Flutter logo. The release app is fast and about 23 MB (the debug build is over 100 MB) |
+| App icon | Source: `assets/icon/app_icon.png` (512 x 512 PNG). `icons_launcher` (dev dependency, only used when building) creates every Android size in `android/app/src/main/res/mipmap-*`. Android 8+ uses an adaptive icon: `app_icon_foreground.png` (the logo in the middle 60% on navy) over the background colour `#303751`, so the logo is never cut off by the phone's icon shape. Regenerate after changing the picture: `dart run icons_launcher:create` |
+| App name and id | `android:label="2YN Specter"` in `AndroidManifest.xml`. `applicationId = "com.twoyn.specter"` in `build.gradle.kts` (the `com.example` placeholder is refused by Google Play). `namespace` is unchanged, it only names the Kotlin package |
+| Signing | Every APK must be signed. `build.gradle.kts` reads `android/key.properties`; if it exists, release builds are signed with the project's upload key, otherwise with the debug key (so the project still builds on any computer). The keystore (`.jks`) is stored outside the project and backed up; `key.properties` and `*.jks` are excluded by `.gitignore` |
+| Version | `version: 1.0.0+1` in `pubspec.yaml` (`1.0.0` = name shown to users, `+1` = build number, raise it for every update) |
+| Tests | T-36, T-37 |
+
+**Create the upload key (once per project):**
+
+```powershell
+New-Item -ItemType Directory -Force "$env:USERPROFILE\keys"
+& "C:\Program Files\Android\Android Studio\jbr\bin\keytool.exe" -genkey -v -keystore "$env:USERPROFILE\keys\2yn-specter-upload.jks" -keyalg RSA -keysize 2048 -validity 10000 -alias upload
+```
+
+Then create `android/key.properties` (never commit it):
+
+```properties
+storePassword=<keystore password>
+keyPassword=<keystore password>
+keyAlias=upload
+storeFile=C:/Users/<user>/keys/2yn-specter-upload.jks
+```
+
+**Build, check and install:**
+
+```powershell
+flutter build apk --release --split-per-abi
+# check the signer (must not be "CN=Android Debug")
+& "$env:LOCALAPPDATA\Android\Sdk\build-tools\<version>\apksigner.bat" verify --print-certs build\app\outputs\flutter-apk\app-arm64-v8a-release.apk
+# install on a phone connected by USB
+& "$env:LOCALAPPDATA\Android\Sdk\platform-tools\adb.exe" install -r build\app\outputs\flutter-apk\app-arm64-v8a-release.apk
+```
+
+| APK file | For |
+|---|---|
+| `app-arm64-v8a-release.apk` | Almost all modern Android phones (use this one) |
+| `app-armeabi-v7a-release.apk` | Old 32-bit phones |
+| `app-x86_64-release.apk` | The Android emulator |
+
+Notes: the release app has a new application id, so it installs as a separate app (uninstall the old debug app first). If the keystore is lost, updates can no longer be published under the same app, which is why it is backed up. `keytool -printcert` shows nothing for modern APKs (they use APK Signature v2); use `apksigner` to check.
