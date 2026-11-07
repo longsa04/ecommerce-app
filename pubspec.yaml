@@ -51,6 +51,23 @@ dev_dependencies:
   # rules and activating additional ones.
   flutter_lints: ^6.0.0
 
+  # Makes the app icon in every size Android needs (only used when building)
+  icons_launcher: ^3.1.0
+
+# App icon. After changing the picture, run:  dart run icons_launcher:create
+icons_launcher:
+  platforms:
+    android:
+      enable: true
+      # older phones: the whole round icon
+      image_path: "assets/icon/app_icon.png"
+      # Android 8+: the phone cuts the icon into its own shape, so the logo
+      # sits in the middle of a navy square (the same navy as the icon)
+      adaptive_background_color: "#303751"
+      adaptive_foreground_image: "assets/icon/app_icon_foreground.png"
+    ios:
+      enable: false
+
 # For information on the generic Dart part of this file, see the
 # following page: https://dart.dev/tools/pub/pubspec
 

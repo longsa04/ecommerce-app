@@ -2,7 +2,7 @@
     <!-- Needed to talk to Supabase and load images from the internet -->
     <uses-permission android:name="android.permission.INTERNET"/>
     <application
-        android:label="su35_ecommerce_app"
+        android:label="2YN Specter"
         android:name="${applicationName}"
         android:icon="@mipmap/ic_launcher">
         <activity
